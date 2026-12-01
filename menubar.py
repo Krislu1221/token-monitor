@@ -14,7 +14,7 @@ import rumps
 
 PANEL = "http://127.0.0.1:8317"
 API = PANEL + "/api/status"
-ORDER = ["deepseek", "zhipu", "volc", "qwen", "minimax", "mimo", "tencent", "openrouter"]
+ORDER = ["deepseek", "zhipu", "volc", "qwen", "minimax", "mimo", "tencent", "openrouter", "liangjiang"]
 
 def load_disabled_balances():
     """config.json 的 disabled_balances：这些平台不建「余额」行，只留套餐行"""
@@ -138,6 +138,12 @@ def short(prov):
         if a.get("subscribed") is False:
             return "腾讯: 未购套餐"
         return "腾讯: 查询失败"
+    if pid == "liangjiang":
+        if a.get("ok") and a.get("available") is not None:
+            return f"两江: ¥{float(a['available']):.2f}"
+        if a.get("needs_login"):
+            return "两江: 需重登"
+        return f"两江: {(a.get('error') or '查询失败')[:36]}"
     if pid == "minimax":
         if a.get("balance_off"):
             return None  # 余额已关：不显示主行，只留 MiniMax M 行

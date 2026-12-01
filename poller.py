@@ -1511,6 +1511,58 @@ def query_agent_usage(days=7, model_filter=""):
 
 
 # --------------------------------------------------------------------------
+# 适配器 9: 两江智算 AI 中枢（ljaicompute.com）
+#   登录态 token 存在 sessionStorage['ljzs.session']，由 liangjiang_login.py 抓到并落盘，
+#   这里直接用 Bearer token 调 /api/knowledge/model-gateway/me/bills/page，
+#   取最新一笔的 balanceAfter 作为当前账户余额。
+#   注意：账单余额（钱包）与推理接口的订阅配额是两套账，402 不代表钱包没钱。
+# --------------------------------------------------------------------------
+LIANGJIANG_TOKEN_FILE = os.path.join(BASE_DIR, ".creds", "liangjiang_token.json")
+LIANGJIANG_API = "https://www.ljaicompute.com/api/knowledge/model-gateway"
+
+
+def query_liangjiang_balance():
+    if not os.path.exists(LIANGJIANG_TOKEN_FILE):
+        return {"ok": False, "needs_login": True,
+                "error": "两江登录态缺失: 运行 .venv/bin/python liangjiang_login.py 登录一次"}
+    try:
+        with open(LIANGJIANG_TOKEN_FILE, encoding="utf-8") as f:
+            tok = json.load(f)
+    except Exception as e:
+        return {"ok": False, "error": "两江 token 文件损坏: " + str(e)[:80]}
+    headers = {"Authorization": "Bearer " + str(tok.get("token") or ""),
+               "Accept": "application/json",
+               "Referer": "https://www.ljaicompute.com/",
+               "User-Agent": "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"}
+    if tok.get("tenantId"):
+        headers["TENANT-ID"] = str(tok["tenantId"])
+    try:
+        req = urllib.request.Request(
+            LIANGJIANG_API + "/me/bills/page?pageNum=1&pageSize=1", headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as r:
+            body = json.loads(r.read().decode("utf-8"))
+        recs = ((body.get("data") or {}).get("records") or [])
+        if not recs:
+            return {"ok": True, "subscribed": False, "available": 0.0,
+                    "note": "账单无记录，账户余额可能为 0"}
+        bal = _to_num(recs[0].get("balanceAfter"))
+        return {"ok": True, "available": bal,
+                "currency": "CNY", "via": "bearer-token",
+                "last_entry": {"type": recs[0].get("entryType"),
+                               "at": recs[0].get("createdAt"),
+                               "amount": _to_num(recs[0].get("amount"))},
+                "note": "钱包余额；与推理订阅配额是两套账"}
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "ignore")[:160]
+        if e.code in (401, 403) or "凭证" in raw or "authentication" in raw.lower():
+            return {"ok": False, "needs_login": True,
+                    "error": "两江登录态已过期: 重跑 liangjiang_login.py；或直接用浏览器打开 https://www.ljaicompute.com/#/login 登录"}
+        return {"ok": False, "error": "HTTP %d: %s" % (e.code, raw[:100])}
+    except Exception as e:
+        return {"ok": False, "error": (type(e).__name__ + ": " + str(e))[:160]}
+
+
+# --------------------------------------------------------------------------
 # 适配器 8: OpenRouter（Bearer key，两个只读接口）
 #   GET /api/v1/credits   total_credits / total_usage  → 余额 = 差值
 #   GET /api/v1/key       limit / limit_remaining / usage_{daily,weekly,monthly} / budgets[].resets_at
@@ -1586,6 +1638,8 @@ PROVIDER_META = [
      "console": "https://console.cloud.tencent.com/tokenhub"},
     {"id": "openrouter", "label": "OpenRouter", "emoji": "🔀", "kind": "余额 + Key 每日限额(USD)",
      "console": "https://openrouter.ai/settings/credits"},
+    {"id": "liangjiang", "label": "两江智算", "emoji": "🏞", "kind": "账户余额(CNY)",
+     "console": "https://www.ljaicompute.com/#/console"},
 ]
 
 def load_manual():
@@ -1756,6 +1810,10 @@ def collect_status():
                          "needs_setup": "未配置腾讯云 SecretId/SecretKey（写入 .creds/tencent.env 或 config.json）"}
                     rec["auth_kind"] = "未配置"
                 rec["auto"] = r
+            elif m["id"] == "liangjiang":
+                r = query_liangjiang_balance()
+                rec["auth_kind"] = "门户登录态"
+                rec["auto"] = r
             elif m["id"] == "openrouter":
                 r = query_openrouter(key)
                 rec["auth_kind"] = "Bearer key"
@@ -1814,6 +1872,10 @@ def append_history(data):
                 for x in plan.get("periods") or []:
                     if x.get("label") == "weekly" and x.get("pct") is not None:
                         row["minimax_m"] = round(float(x["pct"]), 1); got = True
+        elif pid == "liangjiang":
+            if a.get("ok") and a.get("available") is not None:
+                row["liangjiang"] = round(float(a["available"]), 2)
+                got = True
         elif pid == "openrouter":
             if a.get("ok") and a.get("balance") is not None:
                 row["openrouter"] = round(float(a["balance"]), 4)

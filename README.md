@@ -31,6 +31,7 @@
 每种指标的展示形态：
 | **OpenRouter** | **账户余额（USD）** + Key 每日限额与日/周/月用量 | Bearer API key：`/api/v1/credits`（总额度与累计用量相减得余额）、`/api/v1/key`（限额、剩余、重置时间）。按模型/按天明细需 management key，普通 key 会 403 |
 
+| **两江智算 AI 中枢** | 账户余额（CNY） | 门户登录态（不是模型 Key）。token 藏在 `sessionStorage['ljzs.session']`，用 `liangjiang_login.py` 登录后落盘；经 `/api/knowledge/model-gateway/me/bills/page` 取最新 `balanceAfter` |
 - **网页面板** `http://127.0.0.1:8317` — 卡片式汇总、近期趋势线（sparkline）、跳转各平台控制台、本地"备忘余额"手填
 - **菜单栏** — 顶部常驻图标（不占 Dock），下拉逐行显示各平台关键数字：
 
@@ -287,3 +288,19 @@ MIT
 
 > `/api/v1/activity`（按天/按模型明细）只对 **management key** 开放，普通 key 返回 403 ——
 > 所以面板只显示余额与 Key 限额，不做模型级拆分。
+
+
+## 两江智算（ljaicompute.com）
+
+登录页有**图形认证**，脚本抓不到密码流程，只能弹窗让人登录：
+
+```bash
+.venv/bin/python liangjiang_login.py     # 弹独立 Chrome，登录后自动抓 sessionStorage 的 token
+```
+
+**为什么是 token 不是 cookie**：逆向它的前端发现 token 存在 `sessionStorage['ljzs.session']`（`Authorization: Bearer`），
+cookie 里什么都没有。所以 Playwright 的 `storage_state()` 没用，必须直接在页面里读 sessionStorage。
+登录态掉了会提示「需重登」，重跑上面命令即可。
+
+> 两套账：账单接口返回的是**钱包余额**（现在 ¥199.96）；而推理接口之前报过 402「余额不足，请联系企业管理员」——
+> 那是**订阅配额/企业分配额度**，与钱包不是一回事。面板显示的是钱包余额，并明确标注了这一点。
