@@ -29,6 +29,7 @@
 
 | **腾讯云 TokenHub** | **Token Plan 套餐额度** + **腾讯云账户余额**（现金 / 信用额度） | SecretId/SecretKey 调管控面 API：套餐 `DescribeTokenPlanPersonalPackage`、余额 `billing DescribeAccountBalance`（建议只读策略 `QcloudTokenHubReadOnlyAccess`） |
 每种指标的展示形态：
+| **OpenRouter** | **账户余额（USD）** + Key 每日限额与日/周/月用量 | Bearer API key：`/api/v1/credits`（总额度与累计用量相减得余额）、`/api/v1/key`（限额、剩余、重置时间）。按模型/按天明细需 management key，普通 key 会 403 |
 
 - **网页面板** `http://127.0.0.1:8317` — 卡片式汇总、近期趋势线（sparkline）、跳转各平台控制台、本地"备忘余额"手填
 - **菜单栏** — 顶部常驻图标（不占 Dock），下拉逐行显示各平台关键数字：
@@ -259,3 +260,14 @@ MIT
 | nanobot | `~/.nanobot/llm_usage.sqlite3` | provider × model × source（user / dream / cron） |
 
 页面 `/agents`，接口 `/api/agents?days=7&model=`。默认近 7 天，可切换 1 / 7 / 30 / 90 天。
+
+
+## OpenRouter
+
+两个只读接口，都是用同一个 Bearer key：
+
+- `GET /api/v1/credits` → `total_credits`、`total_usage`；**余额 = 总额度 − 累计用量**
+- `GET /api/v1/key` → `limit` / `limit_remaining` / `limit_reset`、`usage_daily|weekly|monthly`、`effective_budget.resets_at`
+
+> `/api/v1/activity`（按天/按模型明细）只对 **management key** 开放，普通 key 返回 403 ——
+> 所以面板只显示余额与 Key 限额，不做模型级拆分。

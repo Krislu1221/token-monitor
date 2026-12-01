@@ -287,7 +287,8 @@ def load_keys():
                       "volc_agent_plan", "volc_ak", "volc_sk",
                       "volc_ap_key", "volc_ap_ak", "volc_ap_sk",
                       "aliyun_ak", "aliyun_sk",
-                      "tencent_secret_id", "tencent_secret_key", "tencent_region"):
+                      "tencent_secret_id", "tencent_secret_key", "tencent_region",
+                      "openrouter"):
                 if local.get(k):
                     cfg[k] = local[k]
     except Exception:
@@ -312,6 +313,7 @@ def load_keys():
         pass
     # 3) 环境变量优先级最高
     envmap = {"deepseek": "DEEPSEEK_API_KEY", "zhipu": "ZHIPU_API_KEY",
+              "openrouter": "OPENROUTER_API_KEY",
               "volc_agent_plan": "VOLC_AGENT_PLAN_API_KEY", "qwen": "DASHSCOPE_API_KEY",
               "tencent_secret_id": "TENCENT_SECRET_ID",
               "tencent_secret_key": "TENCENT_SECRET_KEY"}
@@ -1509,6 +1511,62 @@ def query_agent_usage(days=7, model_filter=""):
 
 
 # --------------------------------------------------------------------------
+# 适配器 8: OpenRouter（Bearer key，两个只读接口）
+#   GET /api/v1/credits   total_credits / total_usage  → 余额 = 差值
+#   GET /api/v1/key       limit / limit_remaining / usage_{daily,weekly,monthly} / budgets[].resets_at
+# 注意: /api/v1/activity（按天或按模型的明细）只对 management key 开放，普通 key 会 403
+# --------------------------------------------------------------------------
+OPENROUTER_BASE = "https://openrouter.ai/api/v1"
+
+
+def _or_get(path, key):
+    req = urllib.request.Request(
+        OPENROUTER_BASE + path,
+        headers={"Authorization": "Bearer " + key, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def query_openrouter(key):
+    if not key:
+        return {"ok": False, "needs_setup": "未配置 OpenRouter key（写入 config.json 的 openrouter 字段）"}
+    out = {"ok": True, "currency": "USD", "via": "bearer"}
+    # --- 账户额度 ---
+    try:
+        d = (_or_get("/credits", key) or {}).get("data") or {}
+        total = _to_num(d.get("total_credits"))
+        used = _to_num(d.get("total_usage"))
+        out["total_credits"] = total
+        out["total_usage"] = used
+        if total is not None and used is not None:
+            out["balance"] = round(total - used, 4)
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            return {"ok": False, "needs_key": True, "error": "OpenRouter key 无效或无权限"}
+        return {"ok": False, "error": "credits HTTP " + str(e.code)}
+    except Exception as e:
+        return {"ok": False, "error": (type(e).__name__ + ": " + str(e))[:160]}
+    # --- Key 限额与用量 ---
+    try:
+        k = (_or_get("/key", key) or {}).get("data") or {}
+        out["key_label"] = k.get("label")
+        out["limit"] = _to_num(k.get("limit"))
+        out["limit_remaining"] = _to_num(k.get("limit_remaining"))
+        out["limit_reset"] = k.get("limit_reset")
+        out["usage_daily"] = _to_num(k.get("usage_daily"))
+        out["usage_weekly"] = _to_num(k.get("usage_weekly"))
+        out["usage_monthly"] = _to_num(k.get("usage_monthly"))
+        out["usage_total"] = _to_num(k.get("usage"))
+        b = (k.get("effective_budget") or (k.get("budgets") or [{}])[0] or {})
+        out["resets_at"] = b.get("resets_at")
+        if out.get("limit") and out.get("limit_remaining") is not None:
+            out["limit_pct"] = round((1 - out["limit_remaining"] / out["limit"]) * 100, 1)
+    except Exception as e:
+        out["key_error"] = (type(e).__name__ + ": " + str(e))[:120]
+    return out
+
+
+# --------------------------------------------------------------------------
 # 编排
 # --------------------------------------------------------------------------
 PROVIDER_META = [
@@ -1526,6 +1584,8 @@ PROVIDER_META = [
      "console": "https://platform.xiaomimimo.com/#/console/balance"},
     {"id": "tencent", "label": "腾讯云 TokenHub", "emoji": "☁️", "kind": "Token Plan 套餐 + 账户余额",
      "console": "https://console.cloud.tencent.com/tokenhub"},
+    {"id": "openrouter", "label": "OpenRouter", "emoji": "🔀", "kind": "余额 + Key 每日限额(USD)",
+     "console": "https://openrouter.ai/settings/credits"},
 ]
 
 def load_manual():
@@ -1678,6 +1738,10 @@ def collect_status():
                          "needs_setup": "未配置腾讯云 SecretId/SecretKey（写入 .creds/tencent.env 或 config.json）"}
                     rec["auth_kind"] = "未配置"
                 rec["auto"] = r
+            elif m["id"] == "openrouter":
+                r = query_openrouter(key)
+                rec["auth_kind"] = "Bearer key"
+                rec["auto"] = r
             else:  # qwen -> 阿里云 BSS 账户余额(只读 AK/SK)
                 ak, sk = keys.get("aliyun_ak"), keys.get("aliyun_sk")
                 if ak and sk:
@@ -1732,6 +1796,10 @@ def append_history(data):
                 for x in plan.get("periods") or []:
                     if x.get("label") == "weekly" and x.get("pct") is not None:
                         row["minimax_m"] = round(float(x["pct"]), 1); got = True
+        elif pid == "openrouter":
+            if a.get("ok") and a.get("balance") is not None:
+                row["openrouter"] = round(float(a["balance"]), 4)
+                got = True
         elif pid == "tencent":
             b = a.get("balance") or {}
             if b.get("ok") and b.get("available") is not None:

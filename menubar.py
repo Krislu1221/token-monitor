@@ -14,7 +14,7 @@ import rumps
 
 PANEL = "http://127.0.0.1:8317"
 API = PANEL + "/api/status"
-ORDER = ["deepseek", "zhipu", "volc", "qwen", "minimax", "mimo", "tencent"]
+ORDER = ["deepseek", "zhipu", "volc", "qwen", "minimax", "mimo", "tencent", "openrouter"]
 
 def load_disabled_balances():
     """config.json 的 disabled_balances：这些平台不建「余额」行，只留套餐行"""
@@ -92,6 +92,15 @@ def short(prov):
             return "千问: 待配 AK/SK"
         mv = prov.get("manual")
         return f"千问: 备忘 {mv['value']}" if mv and mv.get("value") else "千问: 待配置"
+    if pid == "openrouter":
+        if a.get("ok") and a.get("balance") is not None:
+            line = f"OpenRouter: ${float(a['balance']):.2f}"
+            if a.get("limit"):
+                line += f" (日限 {a.get('limit_pct', 0):.0f}%)"
+            return line
+        if a.get("needs_setup") or a.get("needs_key"):
+            return "OpenRouter: 待配 key"
+        return f"OpenRouter: {(a.get('error') or '查询失败')[:40]}"
     if pid == "tencent":
         b = a.get("balance") or {}
         if b.get("ok") and b.get("available") is not None:
@@ -272,7 +281,8 @@ class ModelMonitorApp(rumps.App):
             if ds and (ds.get("auto") or {}).get("ok") and ds["auto"].get("balance_infos"):
                 self.title = f"¥{float(ds['auto']['balance_infos'][0]['total']):.2f}"
             else:
-                self.title = "面板离线"
+                # 面板本身是通的（能取到 providers），只是 DeepSeek 这一路挂了 —— 不要谎报"面板离线"
+                self.title = "¥—" if byid else "面板离线"
             self.updated_item.title = f"更新于 {data.get('updated_at','?')}"
         except Exception as e:
             self.title = "离线"

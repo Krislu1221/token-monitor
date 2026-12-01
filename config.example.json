@@ -15,5 +15,6 @@
   "tencent_secret_id": "AKID你的腾讯云SecretId（只读即可）",
   "tencent_secret_key": "你的腾讯云SecretKey",
   "tencent_region": "ap-guangzhou",
-  "disabled_balances": []
+  "disabled_balances": [],
+  "openrouter": "sk-or-v1-你的OpenRouterKey"
 }

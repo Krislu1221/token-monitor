@@ -10,7 +10,7 @@
     --line:#1f2937; --line2:#273449;
     --txt:#e8ecf4; --sub:#8b95a7; --dim:#5b6577;
     --green:#22c55e; --orange:#f59e0b; --red:#ef4444;
-    --ds:#3b82f6; --zp:#8b5cf6; --qw:#f97316; --vc:#06b6d4; --mm:#ec4899; --mi:#ff6900; --tc:#2f6fed;
+    --ds:#3b82f6; --zp:#8b5cf6; --qw:#f97316; --vc:#06b6d4; --mm:#ec4899; --mi:#ff6900; --tc:#2f6fed; --or:#6366f1;
     --radius:16px; --shadow:0 10px 30px rgba(0,0,0,.35);
   }
   *{box-sizing:border-box;margin:0;padding:0}
@@ -72,6 +72,7 @@
   .card[data-c="vc"]::before{background:linear-gradient(90deg,var(--vc),transparent)}
   .card[data-c="mi"]::before{background:linear-gradient(90deg,var(--mi),transparent)}
   .card[data-c="tc"]::before{background:linear-gradient(90deg,var(--tc),transparent)}
+  .card[data-c="or"]::before{background:linear-gradient(90deg,var(--or),transparent)}
 
   .chead{display:flex;align-items:center;gap:10px}
   .badge{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:17px;color:#fff}
@@ -110,7 +111,7 @@
   <header>
     <div class="brand">
       <div class="logo">📊</div>
-      <h1>模型平台监控<small>DeepSeek · 火山方舟 · 阿里云 · MiniMax · 小米 MiMo · 腾讯云 TokenHub</small></h1>
+      <h1>模型平台监控<small>DeepSeek · 火山方舟 · 阿里云 · MiniMax · 小米 MiMo · 腾讯云 · OpenRouter</small></h1>
     </div>
     <div class="spacer"></div>
     <span class="pill"><span class="dot" id="aliveDot"></span><span id="lastUpdated">加载中…</span></span>
@@ -125,11 +126,12 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const ACCENT = {ds:"var(--ds)",zp:"var(--zp)",qw:"var(--qw)",vc:"var(--vc)",mm:"var(--mm)",mi:"var(--mi)",tc:"var(--tc)"};
+const ACCENT = {ds:"var(--ds)",zp:"var(--zp)",qw:"var(--qw)",vc:"var(--vc)",mm:"var(--mm)",mi:"var(--mi)",tc:"var(--tc)",or:"var(--or)"};
 const SERIES = {deepseek:{k:"deepseek",c:"#3b82f6",tag:"近10h 余额 ¥"},zhipu:{k:"zhipu",c:"#8b5cf6",tag:"近10h 余额 ¥"},
                 qwen:{k:"qwen",c:"#f97316",tag:"近10h 余额 ¥"},volc:{k:"volc_weekly",c:"#06b6d4",tag:"近10h 周配额 %"},minimax:{k:"minimax_m",c:"#ec4899",tag:"近10h M Plan 周用量 %"},
                 mimo:{k:"mimo_tp",c:"#ff6900",tag:"近10h TP 套餐用量 %"},
-                tencent:{k:"tencent",c:"#2f6fed",tag:"近10h 账户余额 ¥"}};
+                tencent:{k:"tencent",c:"#2f6fed",tag:"近10h 账户余额 ¥"},
+                openrouter:{k:"openrouter",c:"#6366f1",tag:"近10h 余额 $"}};
 
 function esc(s){const d=document.createElement("div");d.textContent=s==null?"":String(s);return d.innerHTML;}
 function fmt(v,dp=2){return (typeof v==="number")?v.toFixed(dp):"—";}
@@ -151,8 +153,8 @@ function sparkSVG(hist,key,color){
 }
 
 function miniChips(data){
-  const map={deepseek:["ds","DeepSeek"],zhipu:["zp","智谱"],volc:["vc","火山"],qwen:["qw","阿里云"],minimax:["mm","MiniMax"],mimo:["mi","MiMo"],tencent:["tc","腾讯云"]};
-  const colors={ds:"#3b82f6",zp:"#8b5cf6",qw:"#f97316",vc:"#06b6d4",mm:"#ec4899",mi:"#ff6900",tc:"#2f6fed"};
+  const map={deepseek:["ds","DeepSeek"],zhipu:["zp","智谱"],volc:["vc","火山"],qwen:["qw","阿里云"],minimax:["mm","MiniMax"],mimo:["mi","MiMo"],tencent:["tc","腾讯云"],openrouter:["or","OpenRouter"]};
+  const colors={ds:"#3b82f6",zp:"#8b5cf6",qw:"#f97316",vc:"#06b6d4",mm:"#ec4899",mi:"#ff6900",tc:"#2f6fed",or:"#6366f1"};
   return data.providers.map(p=>{
     const [ck,name]=map[p.id]||[];
     let v="—",color="";
@@ -164,6 +166,7 @@ function miniChips(data){
     else if(p.id==="minimax"&&a.ok&&a.available!=null){v=`¥${fmt(a.available)}`;color=balClass(a.available);}
     else if(p.id==="mimo"&&a.ok){const pl=(a.periods||[]).find(x=>x.label==="plan");v=pl?`${pl.pct.toFixed(1)}%`:"—";color=pl?pctClass(pl.pct):"dim";}
     else if(p.id==="tencent"){const b=a.balance||{};if(b.ok&&b.available!=null){v=`¥${fmt(b.available)}`;color=balClass(b.available);}else v="未购";}
+    else if(p.id==="openrouter"&&a.ok){v=`$${fmt(a.balance)}`;color=balClass(a.balance*7);}
     else v="…";
     return `<div class="mini"><div class="sq" style="background:${colors[ck]||'#3f4a5f'}">${p.emoji}</div>
       <div><div class="t">${name}</div><div class="v ${color||"dim"}">${esc(v)}</div></div></div>`;
@@ -177,16 +180,16 @@ function render(data,hist){
   const grid=$("grid");grid.innerHTML="";
   const byId={};
   data.providers.forEach(p=>byId[p.id]=p);
-  const cardIds=["deepseek","zhipu","volc","qwen","minimax","mimo","tencent"];
+  const cardIds=["deepseek","zhipu","volc","qwen","minimax","mimo","tencent","openrouter"];
   for(const pid of cardIds){
     const p=byId[pid];if(!p)continue;
     const a=p.auto||{};
     const c=ACCENT[pid==="qwen"?"qw":pid];
     const ck=SERIES[pid];
     const card=document.createElement("div");
-    card.className="card";card.dataset.c={deepseek:"ds",zhipu:"zp",qwen:"qw",volc:"vc",minimax:"mm",mimo:"mi",tencent:"tc"}[pid];
+    card.className="card";card.dataset.c={deepseek:"ds",zhipu:"zp",qwen:"qw",volc:"vc",minimax:"mm",mimo:"mi",tencent:"tc",openrouter:"or"}[pid];
     let hero="",rows="",pillCls="dot",badgeColor="#3f4a5f",badgeTxt=p.emoji;
-    const badgeClr={ds:"#2563eb",zp:"#7c3aed",qw:"#ea580c",vc:"#0891b2",mm:"#db2777",mi:"#ea580c",tc:"#1d4ed8"};
+    const badgeClr={ds:"#2563eb",zp:"#7c3aed",qw:"#ea580c",vc:"#0891b2",mm:"#db2777",mi:"#ea580c",tc:"#1d4ed8",or:"#4f46e5"};
     badgeColor=badgeClr[card.dataset.c];
 
     if(pid==="deepseek"){
@@ -319,6 +322,27 @@ function render(data,hist){
         rows=`<div class="note">${esc(a.note||"未发现 Token Plan 额度")}</div>`+((a.balance!=null&&!a.balance_off)?`<div class="row"><span class="lbl">账户余额</span><span class="num">¥${fmt(a.balance)}</span></div>`:"");
       }else{pillCls="dot err";hero=`<span class="big r">—</span>`;rows=errboxHtml(a.error);}
     }
+    else if(pid==="openrouter"){
+      if(a.ok){
+        const bal=a.balance;
+        const lp=a.limit_pct;
+        pillCls="dot "+(lp!=null&&lp>=80?"err":lp!=null&&lp>=50?"warn":"ok");
+        hero=`<span class="big ${balClass((bal||0)*7)}">$${fmt(bal)}</span><span class="unit">余额 (USD)</span>`;
+        const resetTxt=a.resets_at?String(a.resets_at).replace("T"," ").slice(0,19)+" UTC":"—";
+        rows=`<div class="row"><span class="lbl">总额度 / 已用</span><span class="num dim">$${fmt(a.total_credits)} / $${fmt(a.total_usage,4)}</span></div>`
+          +(a.limit!=null?`<div class="row"><span class="lbl">Key 每日限额</span><span class="num">$${fmt(a.limit)} 剩 $${fmt(a.limit_remaining)}</span></div>
+              <div class="row"><span class="lbl">今日已用</span><span class="num ${lp>=80?"r":lp>=50?"o":""}">$${fmt(a.usage_daily,4)} · ${lp!=null?lp.toFixed(1):"—"}%</span></div>
+              <div class="row"><span class="lbl">重置时间</span><span class="num dim">${esc(resetTxt)}</span></div>`:"")
+          +`<div class="row" style="margin-top:8px"><span class="lbl">本周 / 本月</span><span class="num dim">$${fmt(a.usage_weekly,3)} / $${fmt(a.usage_monthly,3)}</span></div>`
+          +`<div class="row"><span class="lbl">累计用量</span><span class="num dim">$${fmt(a.usage_total,4)}</span></div>`
+          +(a.key_error?`<div class="note" style="margin-top:8px">${esc(a.key_error)}</div>`:"");
+      }else if(a.needs_setup||a.needs_key){
+        pillCls="dot err";hero=`<span class="big dim">待配 key</span>`;
+        rows=`<div class="note">${esc(a.needs_setup||a.error||"未配置 OpenRouter key")}</div>`;
+      }else{
+        pillCls="dot err";hero=`<span class="big r">—</span>`;rows=errboxHtml(a.error);
+      }
+    }
     else if(pid==="tencent"){
       const b=a.balance||{};
       const pl=(a.periods||[])[0];
@@ -381,6 +405,7 @@ function render(data,hist){
     if(p.id==="volc")return p.auth_kind==="AK/SK"?"🔑 AK/SK 长期":"🦺 SSO 兜底";
     if(p.id==="mimo")return p.key_present?"🍪 控制台登录态":"⚠️ 未登录(需 mimo_login.py)";
     if(p.id==="tencent")return p.auth_kind==="SecretId/Key"?"🔑 SecretId/Key":"⚠️ 未配置密钥";
+    if(p.id==="openrouter")return p.has_key?"🔑 API key":"⚠️ 未配置 key";
     if(p.id==="minimax")return p.has_key?"🔑 API key":"⚠️ 未配置 key";
     return p.has_key===false?"⚠️ 本机未找到 key":"🔑 key 已就位";
   }
