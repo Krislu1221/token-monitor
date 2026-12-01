@@ -329,10 +329,11 @@ function render(data,hist){
       if(a.ok&&a.available!=null){
         pillCls="dot "+(a.available<10?"err":a.available<30?"warn":"ok");
         hero=`<span class="big ${balClass(a.available)}">¥${fmt(a.available)}</span><span class="unit">账户余额</span>`;
-        const le=a.last_entry||{};
-        rows=`<div class="row"><span class="lbl">最近入账</span><span class="num dim">¥${fmt(le.amount)} · ${esc(le.type||"—")}</span></div>`
-             +`<div class="row"><span class="lbl">入账时间</span><span class="num dim">${esc(le.at||"—")}</span></div>`
-             +`<div class="note" style="margin-top:8px">${esc(a.note||"")}</div>`
+        const mo=a.month||{};
+        rows=`<div class="row"><span class="lbl">本月消费</span><span class="num">¥${fmt(mo.cost)}</span></div>`
+             +`<div class="row"><span class="lbl">本月 Tokens</span><span class="num dim">${mo.tokens!=null?tok(mo.tokens):"—"}</span></div>`
+             +`<div class="row"><span class="lbl">本月调用</span><span class="num dim">${mo.requests!=null?Math.round(mo.requests):"—"} 次</span></div>`
+             +(a.note?`<div class="note" style="margin-top:8px">${esc(a.note)}</div>`:"")
              +(a.needs_login?`<div class="errbox">登录态过期，运行 liangjiang_login.py</div>`:"");
       }else if(a.needs_login){
         pillCls="dot err"; hero=`<span class="big r">需重登</span>`;

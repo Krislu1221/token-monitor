@@ -1513,8 +1513,8 @@ def query_agent_usage(days=7, model_filter=""):
 # --------------------------------------------------------------------------
 # 适配器 9: 两江智算 AI 中枢（ljaicompute.com）
 #   登录态 token 存在 sessionStorage['ljzs.session']，由 liangjiang_login.py 抓到并落盘，
-#   这里直接用 Bearer token 调 /api/knowledge/model-gateway/me/bills/page，
-#   取最新一笔的 balanceAfter 作为当前账户余额。
+#   这里用 Bearer token 调 /api/knowledge/model-gateway/me/profile，
+#   取 balance（与门户「我的余额」一致，可能为负=欠费）。
 #   注意：账单余额（钱包）与推理接口的订阅配额是两套账，402 不代表钱包没钱。
 # --------------------------------------------------------------------------
 LIANGJIANG_TOKEN_FILE = os.path.join(BASE_DIR, ".creds", "liangjiang_token.json")
@@ -1537,21 +1537,30 @@ def query_liangjiang_balance():
     if tok.get("tenantId"):
         headers["TENANT-ID"] = str(tok["tenantId"])
     try:
-        req = urllib.request.Request(
-            LIANGJIANG_API + "/me/bills/page?pageNum=1&pageSize=1", headers=headers)
+        # /me/profile 才是真正的「当前可用余额」（截图里的 ¥-1.43）
+        req = urllib.request.Request(LIANGJIANG_API + "/me/profile", headers=headers)
         with urllib.request.urlopen(req, timeout=15) as r:
             body = json.loads(r.read().decode("utf-8"))
-        recs = ((body.get("data") or {}).get("records") or [])
-        if not recs:
-            return {"ok": True, "subscribed": False, "available": 0.0,
-                    "note": "账单无记录，账户余额可能为 0"}
-        bal = _to_num(recs[0].get("balanceAfter"))
-        return {"ok": True, "available": bal,
-                "currency": "CNY", "via": "bearer-token",
-                "last_entry": {"type": recs[0].get("entryType"),
-                               "at": recs[0].get("createdAt"),
-                               "amount": _to_num(recs[0].get("amount"))},
-                "note": "钱包余额；与推理订阅配额是两套账"}
+        prof = body.get("data") or {}
+        bal = _to_num(prof.get("balance"))
+        out = {"ok": True, "available": bal,
+               "currency": prof.get("currency") or "CNY", "via": "bearer-token",
+               "username": prof.get("username"), "name": prof.get("name")}
+        if bal is not None and bal < 0:
+            out["note"] = "余额为负（已欠费），推理接口会报余额不足"
+        # 顺带带上本月结算摘要（消费与 token 用量）
+        try:
+            req2 = urllib.request.Request(
+                LIANGJIANG_API + "/me/settlement/summary?period=month", headers=headers)
+            with urllib.request.urlopen(req2, timeout=15) as r2:
+                sm = (json.loads(r2.read().decode()).get("data") or {}).get("summary") or {}
+            out["month"] = {"cost": _to_num(sm.get("actualCost")),
+                            "tokens": _to_num(sm.get("inputTokens")),
+                            "output_tokens": _to_num(sm.get("outputTokens")),
+                            "requests": _to_num(sm.get("requests"))}
+        except Exception:
+            pass
+        return out
     except urllib.error.HTTPError as e:
         raw = e.read().decode("utf-8", "ignore")[:160]
         if e.code in (401, 403) or "凭证" in raw or "authentication" in raw.lower():

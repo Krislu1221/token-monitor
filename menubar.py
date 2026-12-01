@@ -140,7 +140,7 @@ def short(prov):
         return "腾讯: 查询失败"
     if pid == "liangjiang":
         if a.get("ok") and a.get("available") is not None:
-            return f"两江: ¥{float(a['available']):.2f}"
+            return f"两江: ¥{float(a['available']):.2f}" + (" (欠费)" if float(a['available'])<0 else "")
         if a.get("needs_login"):
             return "两江: 需重登"
         return f"两江: {(a.get('error') or '查询失败')[:36]}"
