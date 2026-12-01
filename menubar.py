@@ -28,6 +28,21 @@ def load_disabled_balances():
         return set()
 
 
+def _volc_visibility():
+    """读 config.json: 火山 CP / 余额 是否显示"""
+    import json as _json
+    cfgp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+    out = {"cp": True, "balance": True}
+    try:
+        with open(cfgp, encoding="utf-8") as f:
+            d = _json.load(f) or {}
+        out["cp"] = d.get("volc_show_cp", True) is not False
+        out["balance"] = "volc" not in (d.get("disabled_balances") or [])
+    except Exception:
+        pass
+    return out
+
+
 def load_disabled():
     """与 poller 同一份 config.json: disabled_providers 里的平台不建菜单行"""
     import json as _json
@@ -239,10 +254,13 @@ class ModelMonitorApp(rumps.App):
             self.items_by_id[pid] = item
             menu_items.append(item)
             if pid == "volc":
-                self.volc_coding_item = rumps.MenuItem("火山CP: 加载中…")
-                menu_items.append(self.volc_coding_item)
-                self.volc_balance_item = rumps.MenuItem("火山余额: 加载中…")
-                menu_items.append(self.volc_balance_item)
+                _va_cfg = _volc_visibility()
+                if _va_cfg["cp"]:
+                    self.volc_coding_item = rumps.MenuItem("火山CP: 加载中…")
+                    menu_items.append(self.volc_coding_item)
+                if _va_cfg["balance"]:
+                    self.volc_balance_item = rumps.MenuItem("火山余额: 加载中…")
+                    menu_items.append(self.volc_balance_item)
             if pid == "minimax":
                 self.minimax_plan_item = rumps.MenuItem("MiniMax M: 加载中…")
                 menu_items.append(self.minimax_plan_item)

@@ -1626,6 +1626,18 @@ def disabled_balances():
     return out
 
 
+def volc_show_cp():
+    """config.json 的 volc_show_cp: 是否展示火山 Coding Plan（默认展示）"""
+    try:
+        if os.path.exists(CONFIG_FILE):
+            with open(CONFIG_FILE, encoding="utf-8") as f:
+                d = json.load(f) or {}
+            return d.get("volc_show_cp", True) is not False
+    except Exception:
+        pass
+    return True
+
+
 def collect_status():
     keys = load_keys()
     manual = load_manual()
@@ -1668,16 +1680,22 @@ def collect_status():
                 r["account"] = {"ak_tail": volc_ak_tail(ap_ak),
                                 "dedicated": ap_dedicated,
                                 "sso": not bool(ap_ak and ap_sk)}
-                # Coding Plan：与 Agent Plan 并列展示（AK/SK 优先，arkcli 兜底）
-                try:
-                    r["coding"] = query_volc_codingplan(ak, sk)
-                except Exception as e:
-                    r["coding"] = {"ok": False, "error": f"{type(e).__name__}: {e}"[:160]}
-                # 按量付费账户余额（Billing OpenAPI，与套餐额度互不影响）
-                try:
-                    r["balance"] = query_volc_balance_aksk(ak, sk)
-                except Exception as e:
-                    r["balance"] = {"ok": False, "error": f"{type(e).__name__}: {e}"[:160]}
+                # Coding Plan：可按配置暂时拿掉（不删凭据，随时恢复）
+                if volc_show_cp():
+                    try:
+                        r["coding"] = query_volc_codingplan(ak, sk)
+                    except Exception as e:
+                        r["coding"] = {"ok": False, "error": f"{type(e).__name__}: {e}"[:160]}
+                else:
+                    r["coding_off"] = True
+                # 按量付费账户余额：可按配置暂时拿掉
+                if "volc" not in off_bal:
+                    try:
+                        r["balance"] = query_volc_balance_aksk(ak, sk)
+                    except Exception as e:
+                        r["balance"] = {"ok": False, "error": f"{type(e).__name__}: {e}"[:160]}
+                else:
+                    r["balance_off"] = True
                 rec["auto"] = r
                 if ap_dedicated:
                     rec["auth_kind"] = f"AP 独立 AK(…{volc_ak_tail(ap_ak)})"

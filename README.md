@@ -108,6 +108,14 @@ cp config.example.json config.json   # 填入你自己的密钥（该文件已�
 { "disabled_balances": ["minimax", "mimo"] }
 ```
 
+火山方舟默认显示 Agent Plan + Coding Plan + 按量余额三路。想暂时只看 Agent Plan：
+
+```json
+{ "disabled_balances": ["volc"], "volc_show_cp": false }
+```
+
+配置只是开关，凭据和历史数据都保留；改完下一轮轮询生效，删掉这两项即恢复。
+
 腾讯云凭据可放 `.creds/tencent.env`（推荐，权限 600）或 `config.json`：
 
 ```

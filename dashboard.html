@@ -229,7 +229,7 @@ function render(data,hist){
         const accLabel=acc.sso?"SSO":`AK/SK${acc.ak_tail?` …${esc(acc.ak_tail)}`:""}`;
         rows=`<div class="row"><span class="lbl" style="font-weight:600">Agent Plan${a.tier?` (${esc(a.tier)})`:""}${accTag}</span><span class="num dim">${accLabel}</span></div>`
              +periodRows(a.periods,0);
-        const c=a.coding;
+        const c=a.coding_off?null:a.coding;
         if(c){
           if(c.ok&&c.subscribed){
             const cpScale=(c.periods||[]).some(x=>x.pct>0&&x.pct<1)?2:0;
@@ -248,7 +248,7 @@ function render(data,hist){
         rows+=`<div class="row" style="margin-top:8px"><span class="lbl">AP 户口</span><span class="num dim">${accx.dedicated?"独立账户":"共用账户"} …${esc(accx.ak_tail)}</span></div>`;
       }
       // 按量付费余额（Billing OpenAPI）—— 与套餐额度并列，套餐状态不影响它
-      const vb=a.balance;
+      const vb=a.balance_off?null:a.balance;
       if(vb){
         rows+=`<div class="row" style="margin-top:10px"><span class="lbl" style="font-weight:600">按量付费余额</span>`+
           (vb.ok&&vb.available!=null
@@ -389,7 +389,7 @@ function render(data,hist){
     card.innerHTML=`
       <div class="chead"><span class="dot ${pillCls.replace("dot ","")}" style="${pillCls.includes("ok")?"":""}"></span>
         <div class="badge" style="background:${badgeColor}">${badgeTxt}</div>
-        <span class="name">${esc(p.label)}</span><span class="kind">${esc(p.kind)}</span>
+        <span class="name">${esc(p.label)}</span><span class="kind">${esc(pid==="volc" && (a.coding_off||a.balance_off) ? "Agent Plan 配额" : p.kind)}</span>
         <a class="console" href="${p.console}" target="_blank">控制台 ↗</a></div>
       <div class="stamp">查询于 ${esc(p.queried_at)} · ${authText(p)}</div>
       <div class="hero">${hero}</div>
