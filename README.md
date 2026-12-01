@@ -243,6 +243,14 @@ MIT
 漏掉这个前缀会一直返回 `AuthFailure.SignatureFailure`。
 
 - 套餐额度：`DescribeTokenPlanPersonalPackage`（Version `2026-03-22`，必填 `ProductType=personal`）
+
+### 单位说明
+
+`TotalCredits` / `CycleCredits` 的单位是 **额度点（credit）**，不是人民币元。比如 780 表示每月可用 780 点，
+面板里的「套餐额度 0/780」就是这个口径；账户余额 `¥8.59` 是另一个独立的钱袋子（Billing 接口）。
+
+开通套餐后 `PackageStatus` 从 `UNPURCHASED` 变成 `ACTIVE`，监控会自动从「未购买」切到套餐用量视图，无需改代码。
+
 - 账户余额：`billing DescribeAccountBalance`（Version `2018-07-09`，返回单位是**分**，面板已换算成元）
 
 未购买套餐时接口返回 `UNPURCHASED`，面板会显示「未购买」并照常展示账户余额。

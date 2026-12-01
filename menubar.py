@@ -103,11 +103,19 @@ def short(prov):
         return f"OpenRouter: {(a.get('error') or '查询失败')[:40]}"
     if pid == "tencent":
         b = a.get("balance") or {}
+        if a.get("ok") and a.get("subscribed"):
+            # 新开通的 Token Plan 是主角：先显套餐用量，余额作补充
+            pl = next((x for x in a.get("periods") or [] if x.get("pct") is not None), None)
+            bal = ""
+            if b.get("ok") and b.get("available") is not None:
+                bal = f" ¥{float(b['available']):.2f}"
+            if pl:
+                used, total = pl.get("used"), pl.get("total")
+                detail = f" ({int(float(used))}/{int(float(total))})" if used is not None and total is not None else ""
+                return f"腾讯 TP: {_fmt_pct(pl['pct'])}{detail}{bal}"
+            return f"腾讯 TP: 生效中{bal}"
         if b.get("ok") and b.get("available") is not None:
             return f"腾讯: ¥{float(b['available']):.2f}"
-        if a.get("subscribed"):
-            ps = _fmt_periods(a.get("periods"))
-            return f"腾讯: {ps}" if ps else "腾讯: 套餐生效中"
         if a.get("needs_setup"):
             return "腾讯: 待配密钥"
         if b.get("needs_permission"):

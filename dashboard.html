@@ -130,7 +130,7 @@ const ACCENT = {ds:"var(--ds)",zp:"var(--zp)",qw:"var(--qw)",vc:"var(--vc)",mm:"
 const SERIES = {deepseek:{k:"deepseek",c:"#3b82f6",tag:"近10h 余额 ¥"},zhipu:{k:"zhipu",c:"#8b5cf6",tag:"近10h 余额 ¥"},
                 qwen:{k:"qwen",c:"#f97316",tag:"近10h 余额 ¥"},volc:{k:"volc_weekly",c:"#06b6d4",tag:"近10h 周配额 %"},minimax:{k:"minimax_m",c:"#ec4899",tag:"近10h M Plan 周用量 %"},
                 mimo:{k:"mimo_tp",c:"#ff6900",tag:"近10h TP 套餐用量 %"},
-                tencent:{k:"tencent",c:"#2f6fed",tag:"近10h 账户余额 ¥"},
+                tencent:{k:"tencent_tp",c:"#2f6fed",tag:"近10h Token Plan 已用 %"},
                 openrouter:{k:"openrouter",c:"#6366f1",tag:"近10h 余额 $"}};
 
 function esc(s){const d=document.createElement("div");d.textContent=s==null?"":String(s);return d.innerHTML;}
@@ -347,12 +347,13 @@ function render(data,hist){
       const b=a.balance||{};
       const pl=(a.periods||[])[0];
       const rowP=(x,name)=>x?`<div class="row"><span class="lbl">${name}</span><span class="num ${pctClass(x.pct)}">${x.pct.toFixed(1)}%${x.total?`<span class="dim" style="font-weight:400;margin-left:6px">${tok(x.used)}/${tok(x.total)}</span>`:""}${x.reset_at?`<span class="dim" style="font-weight:400;margin-left:6px">到 ${esc(x.reset_at)}</span>`:""}</span></div>`:"";
-      if(b.ok&&b.available!=null){
+      if(a.subscribed&&pl){
+        // 新开通的 Token Plan 是主角：先显套餐用量，余额退到明细
+        pillCls="dot "+(pl.pct>=90?"err":pl.pct>=70?"warn":"ok");
+        hero=`<span class="big ${pctClass(pl.pct)}">${pl.pct.toFixed(1)}%</span><span class="unit">Token Plan 已用</span>`;
+      }else if(b.ok&&b.available!=null){
         pillCls="dot "+(b.available<10?"err":b.available<30?"warn":"ok");
         hero=`<span class="big ${balClass(b.available)}">¥${fmt(b.available)}</span><span class="unit">账户余额</span>`;
-      }else if(a.subscribed&&pl){
-        pillCls="dot ok";
-        hero=`<span class="big ${pctClass(pl.pct)}">${pl.pct.toFixed(1)}%</span><span class="unit">套餐额度已用</span>`;
       }else{
         pillCls="dot dim"; hero=`<span class="big dim">—</span><span class="unit">余额不可用</span>`;
       }
