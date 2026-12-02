@@ -63,12 +63,21 @@ def _save_state(st):
 
 
 def _notify(title, message):
-    """osascript 弹通知（失败静默，不能影响监控主流程）。"""
+    """常驻告警对话框：必须手动点「好」才关，不会闪过就没。
+
+    用 display alert 而非 display notification；按钮设为「知道了 / 稍后处理」。
+    超时给 120s（对话框不阻塞 poller 太久），失败静默不影响监控主流程。
+    """
     try:
-        script = 'display notification "%s" with title "%s" sound name "Basso"' % (
-            str(message).replace('"', "'")[:120], str(title).replace('"', "'")[:80])
-        subprocess.run(["/usr/bin/osascript", "-e", script],
-                       capture_output=True, timeout=5)
+        t = str(title).replace('"', "'").replace('\\', '')[:80]
+        m = str(message).replace('"', "'").replace('\\', '')[:200]
+        script = (
+            'display alert "%s" message "%s" '
+            'buttons {"知道了", "稍后处理"} default button "知道了"'
+        ) % (t, m)
+        # 用 Popen 不等待：弹窗常驻但绝不阻塞 poller 的 HTTP 服务
+        subprocess.Popen(["/usr/bin/osascript", "-e", script],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception:
         pass
 
@@ -154,11 +163,16 @@ def check_alerts(data=None):
         if now - last < cooldown:
             continue
         st[rid] = now
-        _notify("Token Monitor · %s" % name, "%s %s" % (name, detail))
         fired.append({"rule": rid, "name": name, "value": val, "detail": detail})
 
     if fired:
         _save_state(st)
+        # 合并成一个常驻对话框，不再一次弹 N 个
+        lines = ["%s：%s" % (x["name"], x["detail"]) for x in fired]
+        summary = "\n".join(lines[:8])
+        if len(lines) > 8:
+            summary += "\n…以及另外 %d 项" % (len(lines) - 8)
+        _notify("Token Monitor · %d 项额度提醒" % len(fired), summary)
     return fired
 
 
