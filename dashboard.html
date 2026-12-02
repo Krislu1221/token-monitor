@@ -421,7 +421,13 @@ function render(data,hist){
   }
   function authText(p){
     if(p.id==="zhipu")return p.auto&&p.auto.needs_login?"⚠️ 登录态失效":"🧠 登录态已就位";
-    if(p.id==="volc")return p.auth_kind==="AK/SK"?"🔑 AK/SK 长期":"🦺 SSO 兜底";
+    if(p.id==="volc"){
+      const k=String(p.auth_kind||"");
+      if(k.indexOf("独立 AK")>=0) return "🔑 独立 AK（新账户）";
+      if(k==="AK/SK") return "🔑 AK/SK 长期";
+      if(k.indexOf("SSO")>=0) return "🦺 SSO 兜底";
+      return "⚠️ "+k;
+    }
     if(p.id==="mimo")return p.key_present?"🍪 控制台登录态":"⚠️ 未登录(需 mimo_login.py)";
     if(p.id==="tencent")return p.auth_kind==="SecretId/Key"?"🔑 SecretId/Key":"⚠️ 未配置密钥";
     if(p.id==="openrouter")return p.has_key?"🔑 API key":"⚠️ 未配置 key";
