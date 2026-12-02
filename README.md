@@ -304,3 +304,18 @@ cookie 里什么都没有。所以 Playwright 的 `storage_state()` 没用，必
 
 > 两套账：账单接口返回的是**钱包余额**（现在 ¥199.96）；而推理接口之前报过 402「余额不足，请联系企业管理员」——
 > 那是**订阅配额/企业分配额度**，与钱包不是一回事。面板显示的是钱包余额，并明确标注了这一点。
+
+
+## 网络变化自愈（小火箭 / TUN 模式）
+
+**症状**：开关 Shadowrocket 后，面板突然全平台报 `Connection refused`，重启服务才恢复。
+
+**根因**：小火箭用 TUN 模式（`utun3`）+ fake-ip，所有域名解析成 `198.18.0.x`。
+切换时虚拟网卡重建，但 Python 进程缓存了失效的 fake-ip / 连接，
+直到进程重启才重新解析。应用自身看不到代理环境变量，所以 `NO_PROXY` 之类没用。
+
+**自愈**：`com.shabian.model-monitor-heal` 每 5 分钟检查 `/api/status`，
+若连续 2 次过半平台报网络错误（`Connection refused` / `URLError` / DNS 失败），
+自动 `kickstart` 重启数据服务与菜单栏。日志见 `heal.log`，计数在 `/tmp/token-monitor-heal-state`。
+
+想临时停掉：`launchctl bootout gui/$UID/com.shabian.model-monitor-heal`
