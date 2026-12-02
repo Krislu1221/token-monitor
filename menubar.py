@@ -248,8 +248,13 @@ class ModelMonitorApp(rumps.App):
         self.bal_off = load_disabled_balances()
         for pid in self.active:
             if pid in self.bal_off:
-                # 余额已关：不建主行，只保留该平台的套餐行
-                if pid == "minimax":
+                # 余额已关：不建余额主行，但套餐行必须保留
+                if pid == "volc":
+                    # 火山主行就是 Agent Plan（余额与 CP 已关，AP 必须留）
+                    item = rumps.MenuItem("火山AP: 加载中…")
+                    self.items_by_id[pid] = item
+                    menu_items.append(item)
+                elif pid == "minimax":
                     self.minimax_plan_item = rumps.MenuItem("MiniMax M: 加载中…")
                     menu_items.append(self.minimax_plan_item)
                 elif pid == "mimo":
