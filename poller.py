@@ -1984,6 +1984,12 @@ def get_status(force=False):
             except Exception:
                 pass
             append_history(data)
+            # 阈值提醒（>90% 用量 / 余额不足）：失败不影响监控主流程
+            try:
+                import alerts as _alerts
+                _alerts.check_alerts(data)
+            except Exception:
+                pass
         return _cache["data"]
 
 def save_manual(pid, value):
