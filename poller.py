@@ -1675,6 +1675,93 @@ def query_openrouter(key):
 
 
 # --------------------------------------------------------------------------
+# 适配器 9: Nous Research Portal
+#  官方 OpenAPI 只有推理接口；余额走未文档化的 /api/oauth/account（Hermes OAuth Bearer）
+#  sk-nous-* 静态 API key 只能推理、查不到余额，所以这里读 Hermes 的登录态
+# --------------------------------------------------------------------------
+HERMES_AUTH_FILE = os.path.expanduser("~/.hermes/auth.json")
+NOUS_PORTAL_BASE = "https://portal.nousresearch.com"
+
+
+def _nous_token():
+    """读 Hermes 已登录的 Nous OAuth token；临期时交给 Hermes 自己刷新。"""
+    def _read():
+        with open(HERMES_AUTH_FILE, encoding="utf-8") as f:
+            a = json.load(f) or {}
+        return ((a.get("providers") or {}).get("nous") or {})
+    try:
+        p = _read()
+        tok = p.get("access_token") or ""
+        exp = p.get("expires_at") or ""
+        if tok and exp:
+            try:
+                t = datetime.datetime.fromisoformat(exp.replace("Z", "+00:00"))
+                if t.tzinfo is None:
+                    t = t.replace(tzinfo=datetime.timezone.utc)
+                if t - datetime.datetime.now(datetime.timezone.utc) < datetime.timedelta(minutes=5):
+                    # refresh token 是一次性的，只能让 Hermes 自己用、自己写回
+                    subprocess.run(["hermes", "auth", "refresh", "nous"],
+                                   capture_output=True, timeout=45)
+                    p = _read()
+                    tok = p.get("access_token") or tok
+                    exp = p.get("expires_at") or exp
+            except Exception:
+                pass
+        return tok, exp
+    except Exception:
+        return "", ""
+
+
+def _nous_get(path, tok):
+    req = urllib.request.Request(
+        NOUS_PORTAL_BASE + path,
+        headers={"Authorization": "Bearer " + tok, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def query_nous_balance():
+    tok, _exp = _nous_token()
+    if not tok:
+        return {"ok": False, "needs_setup": "未找到 Nous 登录态：运行 `hermes portal login`"}
+    out = {"ok": True, "currency": "USD", "via": "hermes-oauth"}
+    try:
+        a = _nous_get("/api/oauth/account", tok) or {}
+        ps = a.get("paid_service_access") or {}
+        sub = a.get("subscription") or {}
+        bal = ps.get("total_usable_credits")
+        if bal is None:
+            bal = ps.get("purchased_credits_remaining")
+        if bal is None:
+            bal = a.get("purchased_credits_remaining")
+        out["balance"] = _to_num(bal)
+        out["purchased"] = _to_num(ps.get("purchased_credits_remaining")
+                                   or a.get("purchased_credits_remaining"))
+        out["subscription_credits"] = _to_num(sub.get("credits_remaining")
+                                               or ps.get("subscription_credits_remaining"))
+        out["plan"] = sub.get("plan") or ps.get("subscription_tier")
+        out["paid_access"] = ps.get("paid_access")
+        out["reset_at"] = sub.get("current_period_end")
+        out["org"] = (a.get("organisation") or {}).get("name")
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            return {"ok": False, "needs_login": True,
+                    "error": "Nous OAuth 已失效：运行 `hermes auth refresh nous`"}
+        return {"ok": False, "error": "account HTTP " + str(e.code)}
+    except Exception as e:
+        return {"ok": False, "error": (type(e).__name__ + ": " + str(e))[:160]}
+    try:
+        b = _nous_get("/api/billing/state", tok) or {}
+        wb = _to_num(b.get("balanceUsd"))
+        if wb is not None and out.get("balance") is None:
+            out["balance"] = wb
+        out["wallet"] = wb
+    except Exception:
+        pass
+    return out
+
+
+# --------------------------------------------------------------------------
 # 编排
 # --------------------------------------------------------------------------
 PROVIDER_META = [
@@ -1694,6 +1781,8 @@ PROVIDER_META = [
      "console": "https://console.cloud.tencent.com/tokenhub"},
     {"id": "openrouter", "label": "OpenRouter", "emoji": "🔀", "kind": "余额 + Key 每日限额(USD)",
      "console": "https://openrouter.ai/settings/credits"},
+    {"id": "nous", "label": "Nous Research", "emoji": "🦉", "kind": "Portal Credits(USD)",
+     "console": "https://portal.nousresearch.com/products"},
     {"id": "liangjiang", "label": "两江智算", "emoji": "🏞", "kind": "账户余额(CNY)",
      "console": "https://www.ljaicompute.com/#/console"},
 ]
@@ -1874,6 +1963,10 @@ def collect_status():
                 r = query_openrouter(key)
                 rec["auth_kind"] = "Bearer key"
                 rec["auto"] = r
+            elif m["id"] == "nous":
+                r = query_nous_balance()
+                rec["auth_kind"] = "Hermes OAuth"
+                rec["auto"] = r
             else:  # qwen -> 阿里云 BSS 账户余额(只读 AK/SK)
                 ak, sk = keys.get("aliyun_ak"), keys.get("aliyun_sk")
                 if ak and sk:
@@ -1935,6 +2028,10 @@ def append_history(data):
         elif pid == "openrouter":
             if a.get("ok") and a.get("balance") is not None:
                 row["openrouter"] = round(float(a["balance"]), 4)
+                got = True
+        elif pid == "nous":
+            if a.get("ok") and a.get("balance") is not None:
+                row["nous"] = round(float(a["balance"]), 4)
                 got = True
         elif pid == "tencent":
             b = a.get("balance") or {}

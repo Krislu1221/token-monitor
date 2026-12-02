@@ -3,7 +3,7 @@
 > 一个只跑在**本机**的轻量监控：把你在各家 AI 平台的**余额 / 套餐额度 / 套餐用量**汇总到
 > 一个网页面板 + macOS 顶部菜单栏。零第三方依赖（数据服务仅用 Python 标准库），不上传任何数据。
 
-**支持 6 家平台**：DeepSeek · 智谱 GLM · 火山方舟（Agent Plan + Coding Plan）· 阿里云百炼 · MiniMax（M Plan）· 小米 MiMo（Token Plan）
+**支持 10 家平台**：DeepSeek · 智谱 GLM · 火山方舟（Agent Plan + Coding Plan）· 阿里云百炼 · MiniMax（M Plan）· 小米 MiMo（Token Plan）· 腾讯云 TokenHub · OpenRouter · Nous Research · 两江智算
 
 <p align="center">
   <img width="76%" alt="网页面板" src="docs/panel.png">
@@ -30,6 +30,7 @@
 | **腾讯云 TokenHub** | **Token Plan 套餐额度** + **腾讯云账户余额**（现金 / 信用额度） | SecretId/SecretKey 调管控面 API：套餐 `DescribeTokenPlanPersonalPackage`、余额 `billing DescribeAccountBalance`（建议只读策略 `QcloudTokenHubReadOnlyAccess`） |
 每种指标的展示形态：
 | **OpenRouter** | **账户余额（USD）** + Key 每日限额与日/周/月用量 | Bearer API key：`/api/v1/credits`（总额度与累计用量相减得余额）、`/api/v1/key`（限额、剩余、重置时间）。按模型/按天明细需 management key，普通 key 会 403 |
+| **Nous Research** | **Portal Credits（USD）**：充值余额 / 订阅月额度 / 付费访问状态 | 读 `~/.hermes/auth.json` 里的 Nous OAuth token → `GET /api/oauth/account`（未文档化接口）+ `/api/billing/state`。**`sk-nous-` 静态 API key 只能推理、查不到余额**；token 临期时自动调用 `hermes auth refresh nous` 续期 |
 
 | **两江智算 AI 中枢** | 账户余额（CNY） | 门户登录态（不是模型 Key）。token 藏在 `sessionStorage['ljzs.session']`，用 `liangjiang_login.py` 登录后落盘；经 `/api/knowledge/model-gateway/me/bills/page` 取最新 `balanceAfter` |
 - **网页面板** `http://127.0.0.1:8317` — 卡片式汇总、近期趋势线（sparkline）、跳转各平台控制台、本地"备忘余额"手填
@@ -141,6 +142,7 @@ TENCENT_REGION=ap-guangzhou
 
 | 平台 | 命令 | 说明 |
 |---|---|---|
+| Nous Research | `hermes portal login` | 登录态存在 `~/.hermes/auth.json`（不是本项目的 `.creds/`）；token 临期自动 `hermes auth refresh nous` |
 | 小米 MiMo | `.venv/bin/python mimo_login.py` | 弹独立 Chrome 登录一次；之后 `--auto` 可无头续期 |
 | 智谱 GLM | `.venv/bin/python zhipu_login.py` | 扫码登录 |
 | MiniMax（余额） | `.venv/bin/python minimax_login.py` | 弹独立 Chrome 登录 |
