@@ -1521,6 +1521,45 @@ LIANGJIANG_TOKEN_FILE = os.path.join(BASE_DIR, ".creds", "liangjiang_token.json"
 LIANGJIANG_API = "https://www.ljaicompute.com/api/knowledge/model-gateway"
 
 
+def _liangjiang_headers(tok):
+    h = {"Authorization": "Bearer " + str(tok.get("token") or ""),
+         "Accept": "application/json",
+         "Referer": "https://www.ljaicompute.com/",
+         "User-Agent": "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"}
+    if tok.get("tenantId"):
+        h["TENANT-ID"] = str(tok["tenantId"])
+    return h
+
+
+def _liangjiang_refresh(tok):
+    """用 refreshToken + basic 换新 access_token（两江 token 有效期约 12h）。"""
+    if not (tok.get("refreshToken") and tok.get("basic")):
+        return None
+    try:
+        import urllib.parse
+        body = urllib.parse.urlencode({
+            "grant_type": "refresh_token", "scope": "server",
+            "refresh_token": tok["refreshToken"]}).encode()
+        h = {"Content-Type": "application/x-www-form-urlencoded",
+             "Accept": "application/json", "Authorization": str(tok["basic"])}
+        req = urllib.request.Request(
+            "https://www.ljaicompute.com/api/auth/oauth2/token",
+            data=body, headers=h, method="POST")
+        with urllib.request.urlopen(req, timeout=15) as r:
+            d = json.loads(r.read().decode("utf-8"))
+        if not d.get("access_token"):
+            return None
+        tok["token"] = d["access_token"]
+        if d.get("refresh_token"):
+            tok["refreshToken"] = d["refresh_token"]
+        with open(LIANGJIANG_TOKEN_FILE, "w", encoding="utf-8") as f:
+            json.dump(tok, f)
+        os.chmod(LIANGJIANG_TOKEN_FILE, 0o600)
+        return tok
+    except Exception:
+        return None
+
+
 def query_liangjiang_balance():
     if not os.path.exists(LIANGJIANG_TOKEN_FILE):
         return {"ok": False, "needs_login": True,
@@ -1530,45 +1569,53 @@ def query_liangjiang_balance():
             tok = json.load(f)
     except Exception as e:
         return {"ok": False, "error": "两江 token 文件损坏: " + str(e)[:80]}
-    headers = {"Authorization": "Bearer " + str(tok.get("token") or ""),
-               "Accept": "application/json",
-               "Referer": "https://www.ljaicompute.com/",
-               "User-Agent": "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"}
-    if tok.get("tenantId"):
-        headers["TENANT-ID"] = str(tok["tenantId"])
-    try:
-        # /me/profile 才是真正的「当前可用余额」（截图里的 ¥-1.43）
-        req = urllib.request.Request(LIANGJIANG_API + "/me/profile", headers=headers)
+
+    def fetch_once():
+        req = urllib.request.Request(LIANGJIANG_API + "/me/profile",
+                                     headers=_liangjiang_headers(tok))
         with urllib.request.urlopen(req, timeout=15) as r:
-            body = json.loads(r.read().decode("utf-8"))
-        prof = body.get("data") or {}
-        bal = _to_num(prof.get("balance"))
-        out = {"ok": True, "available": bal,
-               "currency": prof.get("currency") or "CNY", "via": "bearer-token",
-               "username": prof.get("username"), "name": prof.get("name")}
-        if bal is not None and bal < 0:
-            out["note"] = "余额为负（已欠费），推理接口会报余额不足"
-        # 顺带带上本月结算摘要（消费与 token 用量）
-        try:
-            req2 = urllib.request.Request(
-                LIANGJIANG_API + "/me/settlement/summary?period=month", headers=headers)
-            with urllib.request.urlopen(req2, timeout=15) as r2:
-                sm = (json.loads(r2.read().decode()).get("data") or {}).get("summary") or {}
-            out["month"] = {"cost": _to_num(sm.get("actualCost")),
-                            "tokens": _to_num(sm.get("inputTokens")),
-                            "output_tokens": _to_num(sm.get("outputTokens")),
-                            "requests": _to_num(sm.get("requests"))}
-        except Exception:
-            pass
-        return out
+            return json.loads(r.read().decode("utf-8"))
+
+    try:
+        body = fetch_once()
     except urllib.error.HTTPError as e:
         raw = e.read().decode("utf-8", "ignore")[:160]
-        if e.code in (401, 403) or "凭证" in raw or "authentication" in raw.lower():
-            return {"ok": False, "needs_login": True,
-                    "error": "两江登录态已过期: 重跑 liangjiang_login.py；或直接用浏览器打开 https://www.ljaicompute.com/#/login 登录"}
-        return {"ok": False, "error": "HTTP %d: %s" % (e.code, raw[:100])}
+        if e.code in (401, 424) or "token expired" in raw.lower():
+            # 自动刷新后重试一次
+            if _liangjiang_refresh(tok):
+                try:
+                    body = fetch_once()
+                except Exception as e2:
+                    return {"ok": False, "needs_login": True,
+                            "error": "两江刷新后仍失败: " + (type(e2).__name__ + ": " + str(e2))[:100]}
+            else:
+                return {"ok": False, "needs_login": True,
+                        "error": "两江 token 过期且刷新失败: 重跑 liangjiang_login.py"}
+        else:
+            return {"ok": False, "error": "HTTP %d: %s" % (e.code, raw[:100])}
     except Exception as e:
         return {"ok": False, "error": (type(e).__name__ + ": " + str(e))[:160]}
+
+    prof = body.get("data") or {}
+    bal = _to_num(prof.get("balance"))
+    out = {"ok": True, "available": bal,
+           "currency": prof.get("currency") or "CNY", "via": "bearer-token",
+           "username": prof.get("username"), "name": prof.get("name")}
+    if bal is not None and bal < 0:
+        out["note"] = "余额为负（已欠费），推理接口会报余额不足"
+    try:
+        req2 = urllib.request.Request(
+            LIANGJIANG_API + "/me/settlement/summary?period=month",
+            headers=_liangjiang_headers(tok))
+        with urllib.request.urlopen(req2, timeout=15) as r2:
+            sm = (json.loads(r2.read().decode()).get("data") or {}).get("summary") or {}
+        out["month"] = {"cost": _to_num(sm.get("actualCost")),
+                        "tokens": _to_num(sm.get("inputTokens")),
+                        "output_tokens": _to_num(sm.get("outputTokens")),
+                        "requests": _to_num(sm.get("requests"))}
+    except Exception:
+        pass
+    return out
 
 
 # --------------------------------------------------------------------------
