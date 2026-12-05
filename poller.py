@@ -820,7 +820,9 @@ def query_minimax_usage(key, base="https://api.minimaxi.com"):
         if remain5 is not None:
             windows.append({"label": "5h", "pct": 100 - remain5,
                             "reset_at": _fmt_reset(item.get("end_time"))})
-        if _to_num(item.get("current_weekly_status")) == 1:
+        # current_weekly_status: 1=生效中, 2=已耗尽(窗口仍在计时), 3=套餐无周限额
+        # 旧逻辑只认 1，把「已耗尽」当成「无周限额」跳过，导致卡片只剩 5h
+        if _to_num(item.get("current_weekly_status")) in (1, 2):
             remainw = _to_num(item.get("current_weekly_remaining_percent"))
             if remainw is not None:
                 windows.append({"label": "weekly", "pct": 100 - remainw,
