@@ -55,7 +55,7 @@ def load_disabled():
         return set()
 
 def fetch():
-    with urllib.request.urlopen(API, timeout=8) as r:
+    with urllib.request.urlopen(API, timeout=30) as r:
         return json.loads(r.read().decode("utf-8"))
 
 def _fmt_pct(v):

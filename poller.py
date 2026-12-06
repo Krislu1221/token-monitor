@@ -2072,7 +2072,17 @@ def append_history(data):
             pass
 
 def get_status(force=False):
-    with _lock:
+    # 采集一轮约 10s（多平台串行）；刷新期间读请求直接返回旧缓存，
+    # 否则面板/菜单栏会卡在锁上超时误报「离线」、看门狗也误判不可达。
+    if not _lock.acquire(timeout=1.0):
+        if _cache["data"] is not None:
+            return _cache["data"]
+        # 首次采集尚未完成：宁可等，也不能返回空面板
+        with _lock:
+            pass
+        return _cache["data"] or {"updated_at": "", "providers": [],
+                                  "disabled": [], "cache_ttl_s": CACHE_TTL}
+    try:
         if force or not _cache["data"] or (time.time() - _cache["t"] > CACHE_TTL):
             data = collect_status()
             _cache["t"] = time.time()
@@ -2090,6 +2100,8 @@ def get_status(force=False):
             except Exception:
                 pass
         return _cache["data"]
+    finally:
+        _lock.release()
 
 def save_manual(pid, value):
     manual = load_manual()
