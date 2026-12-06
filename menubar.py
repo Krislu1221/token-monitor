@@ -328,8 +328,8 @@ class ModelMonitorApp(rumps.App):
                 self.title = "¥—" if byid else "面板离线"
             self.updated_item.title = f"更新于 {data.get('updated_at','?')}"
         except Exception as e:
-            self.title = "离线"
-            self.updated_item.title = f"刷新失败: {e}"
+            # 偶发超时不要谎报「离线」：菜单项仍是上一轮成功的数据，照样能用
+            self.updated_item.title = f"刷新失败: {str(e)[:56]}"
 
     def tick(self, _):
         self.refresh_now()
