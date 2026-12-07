@@ -380,12 +380,15 @@ function render(data,hist){
     }
     else if(pid==="tencent"){
       const b=a.balance||{};
-      const pl=(a.periods||[])[0];
+      const hyOnly=!!a.general_hidden;
+      const hy=a.hy||{};
+      const hyPl=(hy.periods||[])[0];
+      const pl=hyOnly?hyPl:(a.periods||[])[0];
       const rowP=(x,name)=>x?`<div class="row"><span class="lbl">${name}</span><span class="num ${pctClass(x.pct)}">${x.pct.toFixed(1)}%${x.total?`<span class="dim" style="font-weight:400;margin-left:6px">${tok(x.used)}/${tok(x.total)}</span>`:""}${x.reset_at?`<span class="dim" style="font-weight:400;margin-left:6px">到 ${esc(x.reset_at)}</span>`:""}</span></div>`:"";
       if(a.subscribed&&pl){
         // 新开通的 Token Plan 是主角：先显套餐用量，余额退到明细
         pillCls="dot "+(pl.pct>=90?"err":pl.pct>=70?"warn":"ok");
-        hero=`<span class="big ${pctClass(pl.pct)}">${pl.pct.toFixed(1)}%</span><span class="unit">Token Plan 已用</span>`;
+        hero=`<span class="big ${pctClass(pl.pct)}">${pl.pct.toFixed(1)}%</span><span class="unit">${hyOnly?"Hy Token Plan 已用":"Token Plan 已用"}</span>`;
       }else if(b.ok&&b.available!=null){
         pillCls="dot "+(b.available<10?"err":b.available<30?"warn":"ok");
         hero=`<span class="big ${balClass(b.available)}">¥${fmt(b.available)}</span><span class="unit">账户余额</span>`;
@@ -393,7 +396,8 @@ function render(data,hist){
         pillCls="dot dim"; hero=`<span class="big dim">—</span><span class="unit">余额不可用</span>`;
       }
       let ttRows="";
-      if(a.needs_setup){ttRows=`<div class="note">${esc(a.needs_setup)}</div>`;}
+      if(hyOnly){ttRows="";}
+      else if(a.needs_setup){ttRows=`<div class="note">${esc(a.needs_setup)}</div>`;}
       else if(a.subscribed){
         ttRows=`<div class="row"><span class="lbl" style="font-weight:600">Token Plan</span><span class="num dim">${esc(a.status||a.plan_code||"生效中")}</span></div>`
               +rowP(pl,"套餐额度")
@@ -404,10 +408,10 @@ function render(data,hist){
         ttRows=`<div class="row"><span class="lbl" style="font-weight:600">Token Plan</span><span class="num dim">未购买</span></div>`
               +`<div class="note" style="margin-top:6px">${esc(a.note||"当前走按量计费")}</div>`;
       }
-      const hy=a.hy||{};
-      const hyPl=(hy.periods||[])[0];
       let hyRows="";
-      if(hy.subscribed){
+      if(hyOnly){
+        hyRows=(hy.expire_at?`<div class="row"><span class="lbl">到期</span><span class="num dim">${esc(hy.expire_at)}</span></div>`:"");
+      }else if(hy.subscribed){
         hyRows=`<div class="row" style="margin-top:8px"><span class="lbl" style="font-weight:600">Hy Token Plan</span><span class="num dim">${esc(hy.status||"生效中")}</span></div>`
           +rowP(hyPl,"Hy 额度")
           +(hy.expire_at?`<div class="row"><span class="lbl">到期</span><span class="num dim">${esc(hy.expire_at)}</span></div>`:"");
