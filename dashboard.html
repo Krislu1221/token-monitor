@@ -404,13 +404,23 @@ function render(data,hist){
         ttRows=`<div class="row"><span class="lbl" style="font-weight:600">Token Plan</span><span class="num dim">未购买</span></div>`
               +`<div class="note" style="margin-top:6px">${esc(a.note||"当前走按量计费")}</div>`;
       }
+      const hy=a.hy||{};
+      const hyPl=(hy.periods||[])[0];
+      let hyRows="";
+      if(hy.subscribed){
+        hyRows=`<div class="row" style="margin-top:8px"><span class="lbl" style="font-weight:600">Hy Token Plan</span><span class="num dim">${esc(hy.status||"生效中")}</span></div>`
+          +rowP(hyPl,"Hy 额度")
+          +(hy.expire_at?`<div class="row"><span class="lbl">到期</span><span class="num dim">${esc(hy.expire_at)}</span></div>`:"");
+      }else if(hy.ok===false){
+        hyRows=`<div class="note" style="margin-top:6px">Hy 套餐查询失败：${esc(hy.error||"")}</div>`;
+      }
       const vbb=b.ok&&b.available!=null
         ? `<div class="row" style="margin-top:8px"><span class="lbl" style="font-weight:600">账户余额</span><span class="num ${balClass(b.available)}">¥${fmt(b.available)}</span></div>`
           +`<div class="row"><span class="lbl">现金 / 信用额度</span><span class="num dim">¥${fmt(b.cash)} / ¥${fmt(b.credit)}</span></div>`
         : a.balance_off
           ? `<div class="row" style="margin-top:8px"><span class="lbl" style="font-weight:600">账户余额</span><span class="num dim">已暂时关闭</span></div>`
           : `<div class="row" style="margin-top:8px"><span class="lbl" style="font-weight:600">账户余额</span><span class="num ${b.needs_permission?"err":"dim"}">${esc(b.needs_permission?"缺 billing 权限":(String(b.error||"—").slice(0,44)))}</span></div>`;
-      rows=ttRows+vbb;
+      rows=ttRows+hyRows+vbb;
     }
     else{ // qwen
       if(a.ok){pillCls="dot "+(a.available<30?"warn":"ok");

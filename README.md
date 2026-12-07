@@ -27,7 +27,7 @@
 | **MiniMax** | **M Plan** 的 5h / 周用量；按量余额 | API Key（额度）/ 控制台登录态（余额） |
 | **小米 MiMo** | **Token Plan** 套餐用量（含本月）、余额、套餐周期 | 控制台登录态 + 请求签名 |
 
-| **腾讯云 TokenHub** | **Token Plan 套餐额度** + **腾讯云账户余额**（现金 / 信用额度） | SecretId/SecretKey 调管控面 API：套餐 `DescribeTokenPlanPersonalPackage`、余额 `billing DescribeAccountBalance`（建议只读策略 `QcloudTokenHubReadOnlyAccess`） |
+| **腾讯云 TokenHub** | **通用 + Hy Token Plan 双套餐额度** + **腾讯云账户余额**（现金 / 信用额度） | SecretId/SecretKey 调管控面 API：套餐 `DescribeTokenPlanPersonalPackage` 分别查 `ProductType=personal`（通用）与 `personal-hunyuan`（Hy），两者共用同一个 API Key；余额 `billing DescribeAccountBalance`（建议只读策略 `QcloudTokenHubReadOnlyAccess`） |
 每种指标的展示形态：
 | **OpenRouter** | **账户余额（USD）** + Key 每日限额与日/周/月用量 | Bearer API key：`/api/v1/credits`（总额度与累计用量相减得余额）、`/api/v1/key`（限额、剩余、重置时间）。按模型/按天明细需 management key，普通 key 会 403 |
 | **Nous Research** | **Portal Credits（USD）**：充值余额 / 订阅月额度 / 付费访问状态 | 读 `~/.hermes/auth.json` 里的 Nous OAuth token → `GET /api/oauth/account`（未文档化接口）+ `/api/billing/state`。**`sk-nous-` 静态 API key 只能推理、查不到余额**；token 临期时自动调用 `hermes auth refresh nous` 续期 |

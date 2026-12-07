@@ -35,6 +35,7 @@ RULES = [
     ("mimo_tp", "mimo", "MiMo TP", "mimo:plan", 90, "pct", 604800),
     # 腾讯 Token Plan
     ("tencent_tp", "tencent", "腾讯 TP", "pct:额度", 90, "pct", 604800),
+    ("tencent_hy", "tencent", "腾讯 Hy TP", "hy:额度", 90, "pct", 604800),
     # 余额类（低于阈值或为负）
     ("deepseek_bal", "deepseek", "DeepSeek 余额", "bal", 10, "bal", 86400),
     ("qwen_bal", "qwen", "千问余额", "bal", 10, "bal", 86400),
@@ -120,6 +121,14 @@ def _extract(data, pid, field):
         label = field.split(":", 1)[1]
         plan = a.get("plan") or {}
         for x in plan.get("periods") or []:
+            if x.get("label") == label and x.get("pct") is not None:
+                return float(x["pct"])
+        return None
+
+    if field.startswith("hy:"):
+        label = field.split(":", 1)[1]
+        hy = a.get("hy") or {}
+        for x in hy.get("periods") or []:
             if x.get("label") == label and x.get("pct") is not None:
                 return float(x["pct"])
         return None

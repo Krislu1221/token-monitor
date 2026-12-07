@@ -130,10 +130,13 @@ def short(prov):
             bal = ""
             if b.get("ok") and b.get("available") is not None:
                 bal = f" ¥{float(b['available']):.2f}"
+            hy = a.get("hy") or {}
+            hypl = next((x for x in hy.get("periods") or [] if x.get("pct") is not None), None)
+            hy_short = f" · Hy {_fmt_pct(hypl['pct'])}" if hypl else ""
             if pl:
                 used, total = pl.get("used"), pl.get("total")
                 detail = f" ({int(float(used))}/{int(float(total))})" if used is not None and total is not None else ""
-                return f"腾讯 TP: {_fmt_pct(pl['pct'])}{detail}{bal}"
+                return f"腾讯 TP: {_fmt_pct(pl['pct'])}{detail}{hy_short}{bal}"
             return f"腾讯 TP: 生效中{bal}"
         if b.get("ok") and b.get("available") is not None:
             return f"腾讯: ¥{float(b['available']):.2f}"

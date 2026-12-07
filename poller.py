@@ -1284,24 +1284,15 @@ def _tencent_call(secret_id, secret_key, host, service, action, version, payload
     return resp
 
 
-def query_tencent_tokenplan(sid, skey, region="ap-guangzhou"):
-    """TokenHub 个人版 Token Plan。未购买时 subscribed=False（走按量计费）。"""
-    try:
-        resp = _tencent_call(sid, skey, TENCENT_HOST, "tokenhub",
-                             "DescribeTokenPlanPersonalPackage", "2026-03-22",
-                             {"ProductType": "personal"}, region)
-    except Exception as e:
-        msg = str(e)
-        if "Unauthorized" in msg or "AuthFailure" in msg:
-            return {"ok": False, "needs_permission": True,
-                    "error": "腾讯云子账号缺 TokenHub 只读权限(" + msg[:90] + ")"}
-        return {"ok": False, "error": msg[:160]}
-
+def _tencent_plan_detail(sid, skey, region, product_type):
+    """查单个产品类型的个人版套餐：personal（通用）/ personal-hunyuan（Hy）。"""
+    resp = _tencent_call(sid, skey, TENCENT_HOST, "tokenhub",
+                         "DescribeTokenPlanPersonalPackage", "2026-03-22",
+                         {"ProductType": product_type}, region)
     status = str(resp.get("PackageStatus") or "UNPURCHASED")
     if status.upper() in ("UNPURCHASED", "DESTROYED"):
-        return {"ok": True, "subscribed": False, "plan_code": status.lower(),
-                "note": "未购买 Token Plan 个人版套餐（当前走按量计费）"}
-
+        return {"ok": True, "subscribed": False, "product_type": product_type,
+                "status": status, "plan_code": status.lower()}
     total = _to_num(resp.get("TotalCredits"))
     used = _to_num(resp.get("TotalUsed"))
     pct = (used / total * 100.0) if (total and used is not None) else None
@@ -1310,8 +1301,8 @@ def query_tencent_tokenplan(sid, skey, region="ap-guangzhou"):
         reset = str(resp.get("PeriodEndDate") or "")[:19].replace("T", " ")
         periods.append({"label": "额度", "pct": float(pct), "used": used,
                         "total": total, "reset_at": reset or None})
-    return {"ok": True, "subscribed": True, "plan_code": status.lower(),
-            "status": status, "periods": periods,
+    return {"ok": True, "subscribed": True, "product_type": product_type,
+            "status": status, "plan_code": status.lower(), "periods": periods,
             "cycle": {"current": resp.get("CurrentCycle"),
                       "total": resp.get("TotalCycles"),
                       "remain": resp.get("RemainCycles")},
@@ -1319,8 +1310,28 @@ def query_tencent_tokenplan(sid, skey, region="ap-guangzhou"):
             "auto_renew": resp.get("AutoRenewFlag"),
             "tokens": {"input": resp.get("InputToken"),
                        "output": resp.get("OutputToken"),
-                       "cache": resp.get("CacheToken")},
-            "via": "tc3"}
+                       "cache": resp.get("CacheToken")}}
+
+
+def query_tencent_tokenplan(sid, skey, region="ap-guangzhou"):
+    """TokenHub 个人版：通用 Token Plan + Hy Token Plan 两路，共用 API Key。"""
+    try:
+        out = _tencent_plan_detail(sid, skey, region, "personal")
+    except Exception as e:
+        msg = str(e)
+        if "Unauthorized" in msg or "AuthFailure" in msg:
+            return {"ok": False, "needs_permission": True,
+                    "error": "腾讯云子账号缺 TokenHub 只读权限(" + msg[:90] + ")"}
+        return {"ok": False, "error": msg[:160]}
+    out["via"] = "tc3"
+    if not out.get("subscribed"):
+        out["note"] = out.get("note") or "未购买通用 Token Plan 个人版套餐（当前走按量计费）"
+    # Hy Token Plan 单独一路；失败不影响通用套餐读数
+    try:
+        out["hy"] = _tencent_plan_detail(sid, skey, region, "personal-hunyuan")
+    except Exception as e:
+        out["hy"] = {"ok": False, "error": str(e)[:120]}
+    return out
 
 
 def query_tencent_balance(sid, skey, region="ap-guangzhou"):
@@ -1779,7 +1790,7 @@ PROVIDER_META = [
      "console": "https://platform.minimax.cn"},
     {"id": "mimo", "label": "小米 MiMo", "emoji": "📱", "kind": "Token Plan 配额 + 余额",
      "console": "https://platform.xiaomimimo.com/#/console/balance"},
-    {"id": "tencent", "label": "腾讯云 TokenHub", "emoji": "☁️", "kind": "Token Plan 套餐 + 账户余额",
+    {"id": "tencent", "label": "腾讯云 TokenHub", "emoji": "☁️", "kind": "通用 + Hy Token Plan + 账户余额",
      "console": "https://console.cloud.tencent.com/tokenhub"},
     {"id": "openrouter", "label": "OpenRouter", "emoji": "🔀", "kind": "余额 + Key 每日限额(USD)",
      "console": "https://openrouter.ai/settings/credits"},
@@ -2043,6 +2054,10 @@ def append_history(data):
             for x in a.get("periods") or []:
                 if x.get("pct") is not None:
                     row["tencent_tp"] = round(float(x["pct"]), 1)
+                    got = True
+            for x in (a.get("hy") or {}).get("periods") or []:
+                if x.get("pct") is not None:
+                    row["tencent_hy"] = round(float(x["pct"]), 1)
                     got = True
         elif pid == "mimo":
             for x in a.get("periods") or []:
