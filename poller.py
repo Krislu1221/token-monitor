@@ -1531,13 +1531,13 @@ def query_agent_usage(days=7, model_filter=""):
 #   注意：账单余额（钱包）与推理接口的订阅配额是两套账，402 不代表钱包没钱。
 # --------------------------------------------------------------------------
 LIANGJIANG_TOKEN_FILE = os.path.join(BASE_DIR, ".creds", "liangjiang_token.json")
-LIANGJIANG_API = "https://www.ljaicompute.com/api/knowledge/model-gateway"
+LIANGJIANG_API = "https://ai.ljaicompute.com/api/knowledge/model-gateway"
 
 
 def _liangjiang_headers(tok):
     h = {"Authorization": "Bearer " + str(tok.get("token") or ""),
          "Accept": "application/json",
-         "Referer": "https://www.ljaicompute.com/",
+         "Referer": "https://ai.ljaicompute.com/",
          "User-Agent": "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"}
     if tok.get("tenantId"):
         h["TENANT-ID"] = str(tok["tenantId"])
@@ -1556,7 +1556,7 @@ def _liangjiang_refresh(tok):
         h = {"Content-Type": "application/x-www-form-urlencoded",
              "Accept": "application/json", "Authorization": str(tok["basic"])}
         req = urllib.request.Request(
-            "https://www.ljaicompute.com/api/auth/oauth2/token",
+            "https://ai.ljaicompute.com/api/auth/oauth2/token",
             data=body, headers=h, method="POST")
         with urllib.request.urlopen(req, timeout=15) as r:
             d = json.loads(r.read().decode("utf-8"))
@@ -1797,7 +1797,7 @@ PROVIDER_META = [
     {"id": "nous", "label": "Nous Research", "emoji": "🦉", "kind": "Portal Credits(USD)",
      "console": "https://portal.nousresearch.com/products"},
     {"id": "liangjiang", "label": "两江智算", "emoji": "🏞", "kind": "账户余额(CNY)",
-     "console": "https://www.ljaicompute.com/#/console"},
+     "console": "https://ai.ljaicompute.com/#/console"},
 ]
 
 def load_manual():
