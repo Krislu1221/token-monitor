@@ -123,8 +123,13 @@ def short(prov):
             return "Nous: 需 hermes 登录"
         return f"Nous: {(a.get('error') or '查询失败')[:40]}"
     if pid == "antigravity":
+        per = [x for x in (a.get("periods") or []) if x.get("pct") is not None]
+        if a.get("ok") and per:
+            return "Antigravity: " + " ".join(f"{_PERIOD_SHORT.get(str(x.get('label','')), x.get('label', '?'))} {_fmt_pct(x['pct'])}" for x in per)
         mv = (prov.get("manual") or {}).get("value")
-        return f"Antigravity: {mv}" if mv else "Antigravity: 手动 /usage"
+        if mv:
+            return f"Antigravity: {mv}"
+        return "Antigravity: 待启动" if a.get("needs_app_running") else "Antigravity: 查询失败"
     if pid == "tencent":
         b = a.get("balance") or {}
         if a.get("ok") and a.get("subscribed"):

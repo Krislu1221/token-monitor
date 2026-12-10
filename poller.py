@@ -1775,6 +1775,166 @@ def query_nous_balance():
 
 
 # --------------------------------------------------------------------------
+# 适配器 10: Antigravity（仿 ClaudeBar：只读本机 app 暴露的 loopback 服务）
+#   App 模式：找 language_server 进程的 --csrf_token，打 127.0.0.1 的
+#             LanguageServerService/RetrieveUserQuotaSummary
+#   CLI 模式：回退跑官方 `agy usage --json`（需 agy >= 1.5.22）
+#   不读任何 OAuth 凭证；Cloud 模式（读 Keychain 打 Google 云端点）有意不实现
+# --------------------------------------------------------------------------
+ANTIGRAVITY_SVC = "/exa.language_server_pb.LanguageServerService/"
+ANTIGRAVITY_METHODS = ("RetrieveUserQuotaSummary", "GetUserStatus", "GetCommandModelConfigs")
+ANTIGRAVITY_BODY = json.dumps({"metadata": {"ideName": "antigravity", "extensionName": "antigravity",
+                                            "ideVersion": "unknown", "locale": "en"}}).encode()
+# bucketId → (显示名, 窗口秒数)；remainingFraction 是「剩余」比例
+ANTIGRAVITY_BUCKETS = {
+    "gemini-5h": ("5h", 18000),
+    "gemini-weekly": ("weekly", 604800),
+    "3p-5h": ("Claude 5h", 18000),
+    "3p-weekly": ("Claude 7d", 604800),
+    "gemini-argon-wtu-weekly": ("Argon 周", 604800),
+}
+
+
+def _ag_find_server():
+    """按 ClaudeBar 的做法找 Antigravity 的 language_server 与其 --csrf_token。"""
+    try:
+        out = subprocess.run(["pgrep", "-a", "-lf", "language_server"],
+                             capture_output=True, text=True, timeout=6).stdout
+    except Exception:
+        return None
+    for line in out.splitlines():
+        if not re.search(r"language_server(_macos)?(_arm)?", line):
+            continue
+        # 必须像 Antigravity：--app_data_dir … antigravity，或路径里带 antigravity
+        if not (("--app_data_dir" in line and "antigravity" in line)
+                or "/antigravity/" in line or ".antigravity/" in line):
+            continue
+        tok = re.search(r"--csrf_token[=\s]+(\S+)", line)
+        if not tok:
+            continue  # 2.36+ 从 stdin 传 token，命令行里没有 → App 模式不可用
+        pid = line.split()[0]
+        ext = re.search(r"--extension_server_port[=\s]+(\d+)", line)
+        return {"pid": pid, "csrf": tok.group(1), "ext_port": ext.group(1) if ext else None}
+    return None
+
+
+def _ag_ports(pid):
+    """该进程的监听端口（ClaudeBar 的做法：lsof -nP -iTCP -sTCP:LISTEN -a -p <pid>）。"""
+    try:
+        out = subprocess.run(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-a", "-p", str(pid)],
+                             capture_output=True, text=True, timeout=6).stdout
+    except Exception:
+        return []
+    return re.findall(r":(\d+)\s*\(LISTEN\)", out)
+
+
+def _ag_post(port, method, csrf, scheme):
+    """打语言服务器的一条 Connect 路径；自签证书只在 127.0.0.1 上放行。"""
+    import ssl
+    ctx = ssl._create_unverified_context() if scheme == "https" else None  # 仅 loopback
+    url = "%s://127.0.0.1:%s%s%s" % (scheme, port, ANTIGRAVITY_SVC, method)
+    req = urllib.request.Request(url, data=ANTIGRAVITY_BODY, method="POST", headers={
+        "Content-Type": "application/json", "Accept": "application/json",
+        "X-Codeium-Csrf-Token": csrf, "Connect-Protocol-Version": "1"})
+    with urllib.request.urlopen(req, timeout=10, context=ctx) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _ag_groups(body):
+    """兼容三种信封：language-server / 裸 Cloud Code / agy usage --json。"""
+    if not isinstance(body, dict):
+        return []
+    for path in (("response", "groups"), ("groups",),
+                 ("command", "data", "groups")):
+        cur = body
+        for k in path:
+            cur = cur.get(k) if isinstance(cur, dict) else None
+        if isinstance(cur, list) and cur:
+            return cur
+    return []
+
+
+def _ag_parse(groups):
+    """groups[].buckets[] → periods；按 bucketId 精确匹配，不按数组位置。"""
+    periods = []
+    for g in groups:
+        for b in (g.get("buckets") or []) if isinstance(g, dict) else []:
+            if not isinstance(b, dict) or b.get("disabled"):
+                continue
+            bid = str(b.get("bucketId") or b.get("id") or "")
+            frac = b.get("remainingFraction")
+            if frac is None:
+                frac = b.get("remaining_fraction")
+            if bid not in ANTIGRAVITY_BUCKETS or frac is None:
+                continue
+            label = ANTIGRAVITY_BUCKETS[bid][0]
+            reset = b.get("resetTime") or b.get("reset_time")
+            if reset and str(reset).startswith("1970"):
+                reset = None  # Go 零值 = 该池未用过，不算重置时间
+            periods.append({"label": label, "pct": round((1 - float(frac)) * 100, 2),
+                            "reset_at": _fmt_reset(reset) if reset else None})
+    return periods
+
+
+def _ag_cli_usage():
+    """CLI 回退：跑官方 agy usage --json（agy >= 1.5.22 才有 usage 子命令）。"""
+    cands = [shutil.which("agy"), os.path.expanduser("~/.local/bin/agy")]
+    for c in cands:
+        if not c or not os.path.exists(c):
+            continue
+        try:
+            r = subprocess.run([c, "usage", "--json"], capture_output=True, text=True, timeout=25)
+            if r.returncode == 0 and r.stdout.strip():
+                return json.loads(r.stdout), c
+        except Exception:
+            continue
+    return None, None
+
+
+def query_antigravity():
+    # --- App 模式（ClaudeBar 默认，首选：不碰任何凭证）---
+    srv = _ag_find_server()
+    if srv:
+        ports = _ag_ports(srv["pid"]) or ([srv["ext_port"]] if srv["ext_port"] else [])
+        last_err = None
+        for method in ANTIGRAVITY_METHODS:
+            for port in ports:
+                for scheme in ("https", "http"):
+                    if scheme == "http" and str(port) != str(srv.get("ext_port")):
+                        continue  # 明文只对 extension 端口
+                    try:
+                        body = _ag_post(port, method, srv["csrf"], scheme)
+                        groups = _ag_groups(body)
+                        if groups:
+                            periods = _ag_parse(groups)
+                            if periods:
+                                return {"ok": True, "via": "app-loopback", "periods": periods,
+                                        "note": "只读本机 Antigravity 的 loopback 服务，未碰 OAuth 凭证"}
+                    except Exception as e:
+                        last_err = "%s %s %s: %s" % (scheme, port, method, type(e).__name__)
+                        continue
+        return {"ok": False, "needs_app_refresh": True,
+                "error": "找到 language_server 但取数失败：" + (last_err or "所有端口/方法均无响应")}
+
+    # --- CLI 模式回退 ---
+    data, agy_path = _ag_cli_usage()
+    if data:
+        groups = _ag_groups(data)
+        periods = _ag_parse(groups) if groups else []
+        if periods:
+            return {"ok": True, "via": "cli", "periods": periods,
+                    "note": "经官方 agy usage --json 取数"}
+        return {"ok": False, "needs_upgrade": True,
+                "error": "agy 返回但没有可用额度字段（可能需要更新的 agy）"}
+
+    # --- 两条都不可用：说清原因 ---
+    return {"ok": False, "needs_app_running": True,
+            "error": "未找到 Antigravity 的 language_server（--csrf_token）进程，"
+                     "且本机 agy 不支持 usage 子命令",
+            "hint": "启动 Antigravity 桌面版；或升级 agy 到 1.5.22+（当前 1.5.x 无 usage）"}
+
+
+# --------------------------------------------------------------------------
 # 编排
 # --------------------------------------------------------------------------
 PROVIDER_META = [
@@ -1986,11 +2146,9 @@ def collect_status():
                 rec["auth_kind"] = "Hermes OAuth"
                 rec["auto"] = r
             elif m["id"] == "antigravity":
-                # Google ToS 禁止第三方读 Antigravity OAuth 凭证；只给官方查看入口
-                r = {"ok": True, "manual_only": True,
-                     "note": "官方 CLI：/usage 看 5h 与周额度，/credits 看 AI Premium 积分；"
-                             "Google 禁止第三方读取 OAuth 凭证，故不做自动抓取"}
-                rec["auth_kind"] = "手动查看"
+                r = query_antigravity()
+                rec["auth_kind"] = "本机 App" if (r.get("ok") and r.get("via") == "app-loopback") else (
+                    "官方 CLI" if (r.get("ok") and r.get("via") == "cli") else "手动查看")
                 rec["auto"] = r
             else:  # qwen -> 阿里云 BSS 账户余额(只读 AK/SK)
                 ak, sk = keys.get("aliyun_ak"), keys.get("aliyun_sk")
