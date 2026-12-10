@@ -10,7 +10,7 @@
     --line:#1f2937; --line2:#273449;
     --txt:#e8ecf4; --sub:#8b95a7; --dim:#5b6577;
     --green:#22c55e; --orange:#f59e0b; --red:#ef4444;
-    --ds:#3b82f6; --zp:#8b5cf6; --qw:#f97316; --vc:#06b6d4; --mm:#ec4899; --mi:#ff6900; --tc:#2f6fed; --or:#6366f1; --lj:#14b8a6; --ns:#9333ea;
+    --ds:#3b82f6; --zp:#8b5cf6; --qw:#f97316; --vc:#06b6d4; --mm:#ec4899; --mi:#ff6900; --tc:#2f6fed; --or:#6366f1; --lj:#14b8a6; --ns:#9333ea; --ag:#0ea5e9;
     --radius:16px; --shadow:0 10px 30px rgba(0,0,0,.35);
   }
   *{box-sizing:border-box;margin:0;padding:0}
@@ -127,14 +127,15 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const ACCENT = {ds:"var(--ds)",zp:"var(--zp)",qw:"var(--qw)",vc:"var(--vc)",mm:"var(--mm)",mi:"var(--mi)",tc:"var(--tc)",or:"var(--or)",lj:"var(--lj)",ns:"var(--ns)"};
+const ACCENT = {ds:"var(--ds)",zp:"var(--zp)",qw:"var(--qw)",vc:"var(--vc)",mm:"var(--mm)",mi:"var(--mi)",tc:"var(--tc)",or:"var(--or)",lj:"var(--lj)",ns:"var(--ns)",ag:"var(--ag)"};
 const SERIES = {deepseek:{k:"deepseek",c:"#3b82f6",tag:"近10h 余额 ¥"},zhipu:{k:"zhipu",c:"#8b5cf6",tag:"近10h 余额 ¥"},
                 qwen:{k:"qwen",c:"#f97316",tag:"近10h 余额 ¥"},volc:{k:"volc_weekly",c:"#06b6d4",tag:"近10h 周配额 %"},minimax:{k:"minimax_m",c:"#ec4899",tag:"近10h M Plan 周用量 %"},
                 mimo:{k:"mimo_tp",c:"#ff6900",tag:"近10h TP 套餐用量 %"},
                 tencent:{k:"tencent_tp",c:"#2f6fed",tag:"近10h Token Plan 已用 %"},
                 openrouter:{k:"openrouter",c:"#6366f1",tag:"近10h 余额 $"},
                 liangjiang:{k:"liangjiang",c:"#14b8a6",tag:"近10h 余额 ¥"},
-                nous:{k:"nous",c:"#9333ea",tag:"近10h 余额 $"}};
+                nous:{k:"nous",c:"#9333ea",tag:"近10h 余额 $"},
+                antigravity:{k:"antigravity",c:"#0ea5e9",tag:"手动额度"}};
 
 function esc(s){const d=document.createElement("div");d.textContent=s==null?"":String(s);return d.innerHTML;}
 function fmt(v,dp=2){return (typeof v==="number")?v.toFixed(dp):"—";}
@@ -156,8 +157,8 @@ function sparkSVG(hist,key,color){
 }
 
 function miniChips(data){
-  const map={deepseek:["ds","DeepSeek"],zhipu:["zp","智谱"],volc:["vc","火山"],qwen:["qw","阿里云"],minimax:["mm","MiniMax"],mimo:["mi","MiMo"],tencent:["tc","腾讯云"],openrouter:["or","OpenRouter"],liangjiang:["lj","两江"],nous:["ns","Nous"]};
-  const colors={ds:"#3b82f6",zp:"#8b5cf6",qw:"#f97316",vc:"#06b6d4",mm:"#ec4899",mi:"#ff6900",tc:"#2f6fed",or:"#6366f1",lj:"#14b8a6",ns:"#9333ea"};
+  const map={deepseek:["ds","DeepSeek"],zhipu:["zp","智谱"],volc:["vc","火山"],qwen:["qw","阿里云"],minimax:["mm","MiniMax"],mimo:["mi","MiMo"],tencent:["tc","腾讯云"],openrouter:["or","OpenRouter"],liangjiang:["lj","两江"],nous:["ns","Nous"],antigravity:["ag","Antigravity"]};
+  const colors={ds:"#3b82f6",zp:"#8b5cf6",qw:"#f97316",vc:"#06b6d4",mm:"#ec4899",mi:"#ff6900",tc:"#2f6fed",or:"#6366f1",lj:"#14b8a6",ns:"#9333ea",ag:"#0ea5e9"};
   return data.providers.map(p=>{
     const [ck,name]=map[p.id]||[];
     let v="—",color="";
@@ -172,6 +173,7 @@ function miniChips(data){
     else if(p.id==="openrouter"&&a.ok){v=`$${fmt(a.balance)}`;color=balClass(a.balance*7);}
     else if(p.id==="liangjiang"){if(a.ok&&a.available!=null){v=`¥${fmt(a.available)}`;color=balClass(a.available);}else v="—";}
     else if(p.id==="nous"&&a.ok){v=`$${fmt(a.balance)}`;color=balClass(a.balance*7);}
+    else if(p.id==="antigravity"){v=p.manual&&p.manual.value?esc(p.manual.value):"手动";color="dim";}
     else v="…";
     return `<div class="mini"><div class="sq" style="background:${colors[ck]||'#3f4a5f'}">${p.emoji}</div>
       <div><div class="t">${name}</div><div class="v ${color||"dim"}">${esc(v)}</div></div></div>`;
@@ -185,16 +187,16 @@ function render(data,hist){
   const grid=$("grid");grid.innerHTML="";
   const byId={};
   data.providers.forEach(p=>byId[p.id]=p);
-  const cardIds=["deepseek","zhipu","volc","qwen","minimax","mimo","tencent","openrouter","nous","liangjiang"];
+  const cardIds=["deepseek","zhipu","volc","qwen","minimax","mimo","tencent","openrouter","nous","antigravity","liangjiang"];
   for(const pid of cardIds){
     const p=byId[pid];if(!p)continue;
     const a=p.auto||{};
     const c=ACCENT[pid==="qwen"?"qw":pid];
     const ck=SERIES[pid];
     const card=document.createElement("div");
-    card.className="card";card.dataset.c={deepseek:"ds",zhipu:"zp",qwen:"qw",volc:"vc",minimax:"mm",mimo:"mi",tencent:"tc",openrouter:"or",nous:"ns",liangjiang:"lj"}[pid];
+    card.className="card";card.dataset.c={deepseek:"ds",zhipu:"zp",qwen:"qw",volc:"vc",minimax:"mm",mimo:"mi",tencent:"tc",openrouter:"or",nous:"ns",antigravity:"ag",liangjiang:"lj"}[pid];
     let hero="",rows="",pillCls="dot",badgeColor="#3f4a5f",badgeTxt=p.emoji;
-    const badgeClr={ds:"#2563eb",zp:"#7c3aed",qw:"#ea580c",vc:"#0891b2",mm:"#db2777",mi:"#ea580c",tc:"#1d4ed8",or:"#4f46e5",ns:"#7e22ce",lj:"#0d9488"};
+    const badgeClr={ds:"#2563eb",zp:"#7c3aed",qw:"#ea580c",vc:"#0891b2",mm:"#db2777",mi:"#ea580c",tc:"#1d4ed8",or:"#4f46e5",ns:"#7e22ce",ag:"#0284c7",lj:"#0d9488"};
     badgeColor=badgeClr[card.dataset.c];
 
     if(pid==="deepseek"){
@@ -378,6 +380,14 @@ function render(data,hist){
         rows=`<div class="note">${esc(a.needs_setup||a.error||"运行 hermes portal login")}</div>`;
       }else{pillCls="dot err";hero=`<span class="big r">—</span>`;rows=errboxHtml(a.error);}
     }
+    else if(pid==="antigravity"){
+      pillCls="dot dim";
+      const mv=p.manual&&p.manual.value?p.manual.value:null;
+      hero=`<span class="big ${mv?"":"dim"}">${mv?esc(mv):"手动查看"}</span><span class="unit">套餐额度</span>`;
+      rows=`<div class="row"><span class="lbl">5h / 周额度</span><span class="num dim">CLI /usage</span></div>`
+          +`<div class="row"><span class="lbl">AI Premium 积分</span><span class="num dim">CLI /credits</span></div>`
+          +`<div class="note" style="margin-top:8px">Google 禁止第三方读取 Antigravity OAuth 凭证；本卡仅作占位与手动录入，不自动抓取。</div>`;
+    }
     else if(pid==="tencent"){
       const b=a.balance||{};
       const hyOnly=!!a.general_hidden;
@@ -463,6 +473,7 @@ function render(data,hist){
     if(p.id==="tencent")return p.auth_kind==="SecretId/Key"?"🔑 SecretId/Key":"⚠️ 未配置密钥";
     if(p.id==="openrouter")return p.has_key?"🔑 API key":"⚠️ 未配置 key";
     if(p.id==="nous")return p.auto&&p.auto.ok?"🔑 Hermes 登录态":"⚠️ 需 hermes 登录";
+    if(p.id==="antigravity")return "⚪ 手动查看（不读凭证）";
     if(p.id==="liangjiang")return p.auth_kind==="门户登录态"?"🍪 门户登录态":"⚠️ 未登录";
     if(p.id==="minimax")return p.has_key?"🔑 API key":"⚠️ 未配置 key";
     return p.has_key===false?"⚠️ 本机未找到 key":"🔑 key 已就位";

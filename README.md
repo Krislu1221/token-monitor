@@ -3,7 +3,7 @@
 > 一个只跑在**本机**的轻量监控：把你在各家 AI 平台的**余额 / 套餐额度 / 套餐用量**汇总到
 > 一个网页面板 + macOS 顶部菜单栏。零第三方依赖（数据服务仅用 Python 标准库），不上传任何数据。
 
-**支持 10 家平台**：DeepSeek · 智谱 GLM · 火山方舟（Agent Plan + Coding Plan）· 阿里云百炼 · MiniMax（M Plan）· 小米 MiMo（Token Plan）· 腾讯云 TokenHub · OpenRouter · Nous Research · 两江智算
+**支持 11 家平台**：DeepSeek · 智谱 GLM · 火山方舟（Agent Plan + Coding Plan）· 阿里云百炼 · MiniMax（M Plan）· 小米 MiMo（Token Plan）· 腾讯云 TokenHub · OpenRouter · Nous Research · 两江智算 · Antigravity（手动查看）
 
 <p align="center">
   <img width="76%" alt="网页面板" src="docs/panel.png">
@@ -31,6 +31,7 @@
 每种指标的展示形态：
 | **OpenRouter** | **账户余额（USD）** + Key 每日限额与日/周/月用量 | Bearer API key：`/api/v1/credits`（总额度与累计用量相减得余额）、`/api/v1/key`（限额、剩余、重置时间）。按模型/按天明细需 management key，普通 key 会 403 |
 | **Nous Research** | **Portal Credits（USD）**：充值余额 / 订阅月额度 / 付费访问状态 | 读 `~/.hermes/auth.json` 里的 Nous OAuth token → `GET /api/oauth/account`（未文档化接口）+ `/api/billing/state`。**`sk-nous-` 静态 API key 只能推理、查不到余额**；token 临期时自动调用 `hermes auth refresh nous` 续期 |
+| **Antigravity**（Google） | 套餐额度**占位卡** + 手动录入；给出官方 CLI `/usage`、`/credits` 入口 | **不读任何凭证**。Google 官方禁止第三方读取 Antigravity OAuth token（[论坛说明](https://discuss.ai.google.dev/t/is-read-only-usage-quota-checking-allowed-for-third-party-apps-cli-usage-vs-oauth-token/203779)，违反 ToS 有封号风险），所以本平台只做占位与备忘，不做自动抓取 |
 
 | **两江智算 AI 中枢** | 账户余额（CNY） | 门户登录态（不是模型 Key）。token 藏在 `sessionStorage['ljzs.session']`，用 `liangjiang_login.py` 登录后落盘；经 `/api/knowledge/model-gateway/me/bills/page` 取最新 `balanceAfter` |
 - **网页面板** `http://127.0.0.1:8317` — 卡片式汇总、近期趋势线（sparkline）、跳转各平台控制台、本地"备忘余额"手填

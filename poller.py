@@ -1796,6 +1796,8 @@ PROVIDER_META = [
      "console": "https://openrouter.ai/settings/credits"},
     {"id": "nous", "label": "Nous Research", "emoji": "🦉", "kind": "Portal Credits(USD)",
      "console": "https://portal.nousresearch.com/products"},
+    {"id": "antigravity", "label": "Antigravity", "emoji": "⚛️", "kind": "套餐额度（手动查看）",
+     "console": "https://antigravity.google/docs/plans"},
     {"id": "liangjiang", "label": "两江智算", "emoji": "🏞", "kind": "账户余额(CNY)",
      "console": "https://ai.ljaicompute.com/#/console"},
 ]
@@ -1982,6 +1984,13 @@ def collect_status():
             elif m["id"] == "nous":
                 r = query_nous_balance()
                 rec["auth_kind"] = "Hermes OAuth"
+                rec["auto"] = r
+            elif m["id"] == "antigravity":
+                # Google ToS 禁止第三方读 Antigravity OAuth 凭证；只给官方查看入口
+                r = {"ok": True, "manual_only": True,
+                     "note": "官方 CLI：/usage 看 5h 与周额度，/credits 看 AI Premium 积分；"
+                             "Google 禁止第三方读取 OAuth 凭证，故不做自动抓取"}
+                rec["auth_kind"] = "手动查看"
                 rec["auto"] = r
             else:  # qwen -> 阿里云 BSS 账户余额(只读 AK/SK)
                 ak, sk = keys.get("aliyun_ak"), keys.get("aliyun_sk")

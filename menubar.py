@@ -14,7 +14,7 @@ import rumps
 
 PANEL = "http://127.0.0.1:8317"
 API = PANEL + "/api/status"
-ORDER = ["deepseek", "zhipu", "volc", "qwen", "minimax", "mimo", "tencent", "openrouter", "nous", "liangjiang"]
+ORDER = ["deepseek", "zhipu", "volc", "qwen", "minimax", "mimo", "tencent", "openrouter", "nous", "antigravity", "liangjiang"]
 
 def load_disabled_balances():
     """config.json 的 disabled_balances：这些平台不建「余额」行，只留套餐行"""
@@ -122,6 +122,9 @@ def short(prov):
         if a.get("needs_setup") or a.get("needs_login"):
             return "Nous: 需 hermes 登录"
         return f"Nous: {(a.get('error') or '查询失败')[:40]}"
+    if pid == "antigravity":
+        mv = (prov.get("manual") or {}).get("value")
+        return f"Antigravity: {mv}" if mv else "Antigravity: 手动 /usage"
     if pid == "tencent":
         b = a.get("balance") or {}
         if a.get("ok") and a.get("subscribed"):
