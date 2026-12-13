@@ -107,7 +107,7 @@ cp config.example.json config.json   # 填入你自己的密钥（该文件已�
 
 **只关某一路（如余额）而保留套餐**：`disabled_balances` 里的平台只停余额取数，套餐额度照常监控。
 
-**腾讯通用 / Hy 双套餐**：默认两路都显示。通用套餐耗尽后想只看 Hy，在 `config.json` 设 `"tencent_show_hy_only": true` —— 面板、菜单栏、`t` 三端都会隐藏通用套餐行（数据仍照常采集，去掉开关即可恢复）。
+**腾讯通用 / Hy 双套餐**：`config.json` 的 `tencent_show` 控制展示哪一路——`"both"`（默认，两路都显示）、`"general"`（只看通用 Token Plan）、`"hy"`（只看 Hy Token Plan）。数据始终两路都采集，切换只影响展示，改完重启服务即可。旧开关 `tencent_show_hy_only: true` 等价于 `tencent_show: "hy"`。
 
 ```json
 { "disabled_balances": ["minimax", "mimo"] }

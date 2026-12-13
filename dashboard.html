@@ -402,6 +402,7 @@ function render(data,hist){
     else if(pid==="tencent"){
       const b=a.balance||{};
       const hyOnly=!!a.general_hidden;
+      const hyHidden=!!a.hy_hidden;
       const hy=a.hy||{};
       const hyPl=(hy.periods||[])[0];
       const pl=hyOnly?hyPl:(a.periods||[])[0];
@@ -430,7 +431,8 @@ function render(data,hist){
               +`<div class="note" style="margin-top:6px">${esc(a.note||"当前走按量计费")}</div>`;
       }
       let hyRows="";
-      if(hyOnly){
+      if(hyHidden){hyRows="";}
+      else if(hyOnly){
         hyRows=(hy.expire_at?`<div class="row"><span class="lbl">到期</span><span class="num dim">${esc(hy.expire_at)}</span></div>`:"");
       }else if(hy.subscribed){
         hyRows=`<div class="row" style="margin-top:8px"><span class="lbl" style="font-weight:600">Hy Token Plan</span><span class="num dim">${esc(hy.status||"生效中")}</span></div>`

@@ -149,7 +149,10 @@ def short(prov):
                 return f"腾讯 Hy: 生效中{bal}"
             hy = a.get("hy") or {}
             hypl = next((x for x in hy.get("periods") or [] if x.get("pct") is not None), None)
-            hy_short = f" · Hy {_fmt_pct(hypl['pct'])}" if hypl else ""
+            if a.get("hy_hidden"):
+                hy_short = ""          # 只看通用：不附 Hy
+            else:
+                hy_short = f" · Hy {_fmt_pct(hypl['pct'])}" if hypl else ""
             if pl:
                 used, total = pl.get("used"), pl.get("total")
                 detail = f" ({int(float(used))}/{int(float(total))})" if used is not None and total is not None else ""

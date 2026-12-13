@@ -288,7 +288,7 @@ def load_keys():
                       "volc_ap_key", "volc_ap_ak", "volc_ap_sk",
                       "aliyun_ak", "aliyun_sk",
                       "tencent_secret_id", "tencent_secret_key", "tencent_region",
-                      "tencent_show_hy_only", "openrouter"):
+                      "tencent_show", "tencent_show_hy_only", "openrouter"):
                 if local.get(k):
                     cfg[k] = local[k]
     except Exception:
@@ -2124,9 +2124,17 @@ def collect_status():
                                             "error": (type(e).__name__ + ": " + str(e))[:160]}
                     else:
                         r["balance_off"] = True
-                    # 只展示 Hy 套餐：通用套餐数据仍采集，但打标记让各展示端隐藏
-                    if keys.get("tencent_show_hy_only") and (r.get("hy") or {}).get("subscribed"):
+                    # 展示哪一个套餐：general（只看通用）/ hy（只看 Hy）/ both（两个都看）
+                    # 兼容旧开关 tencent_show_hy_only=True 等价于 tencent_show="hy"
+                    show = str(keys.get("tencent_show") or "").strip().lower()
+                    if not show:
+                        show = "hy" if keys.get("tencent_show_hy_only") else "both"
+                    r["show"] = show
+                    hy_ok = (r.get("hy") or {}).get("subscribed")
+                    if show == "hy" and hy_ok:
                         r["general_hidden"] = True
+                    elif show == "general":
+                        r["hy_hidden"] = True
                     rec["auth_kind"] = "SecretId/Key"
                 else:
                     r = {"ok": False,
