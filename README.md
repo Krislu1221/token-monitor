@@ -22,7 +22,7 @@
 |---|---|---|
 | **DeepSeek** | 账户余额（充值 / 赠金） | API Key |
 | **智谱 GLM** | 余额、累计充值与消费；Coding Plan 的 5h / 周用量 | API Key + 控制台登录态 |
-| **火山方舟** | **Agent Plan** 与 **Coding Plan** 两套套餐的 5h / 周 / 月用量与重置时间；**按量付费账户余额**（可用 / 现金 / 信用额度 / 冻结 / 欠费） | 套餐：AK/SK 直查 OpenAPI（无权限时回落 `arkcli` SSO）；余额：Billing OpenAPI `QueryBalanceAcct`（需 `billing:QueryBalanceAcct` 权限） |
+| **火山方舟**（已暂停监控） | ~~**Agent Plan** 与 **Coding Plan** 两套套餐的 5h / 周 / 月用量与重置时间；**按量付费账户余额**~~ | 已在 `config.json` 的 `disabled_providers` 里禁用（AP 监控已拿掉）：不再请求接口、面板/菜单栏/`t` 均不显示。代码与 `.creds/volc.env` 凭据保留，从 `disabled_providers` 移除后即可恢复。原实现：套餐 AK/SK 直查 OpenAPI（无权限时回落 `arkcli` SSO）；余额 Billing OpenAPI `QueryBalanceAcct` |
 | **阿里云百炼** | 账户余额 | 只读 RAM 子账号 AK/SK |
 | **MiniMax** | **M Plan** 的 5h / 周用量；按量余额 | API Key（额度）/ 控制台登录态（余额） |
 | **小米 MiMo** | **Token Plan** 套餐用量（含本月）、余额、套餐周期 | 控制台登录态 + 请求签名 |
