@@ -41,6 +41,7 @@ RULES = [
     ("qwen_bal", "qwen", "千问余额", "bal", 10, "bal", 86400),
     ("tencent_bal", "tencent", "腾讯余额", "bal", 10, "bal", 86400),
     ("openrouter_bal", "openrouter", "OpenRouter 余额", "bal", 5, "bal", 86400),
+    ("nous_bal", "nous", "Nous 余额", "bal", 5, "bal", 86400),
     ("liangjiang_bal", "liangjiang", "两江余额", "bal", 0, "bal", 86400),
 ]
 
@@ -101,6 +102,12 @@ def _extract(data, pid, field):
         if a.get("available") is not None and isinstance(a.get("available"), (int, float, str)):
             try:
                 return float(a["available"])
+            except Exception:
+                return None
+        # OpenRouter / Nous：auto.balance 直接就是数字（USD），不是 dict
+        if isinstance(a.get("balance"), (int, float)):
+            try:
+                return float(a["balance"])
             except Exception:
                 return None
         if isinstance(a.get("balance"), dict) and a["balance"].get("available") is not None:

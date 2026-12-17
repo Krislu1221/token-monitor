@@ -1640,12 +1640,35 @@ def query_liangjiang_balance():
 OPENROUTER_BASE = "https://openrouter.ai/api/v1"
 
 
+def _get_json_retry(url, headers, timeout=12, attempts=3, delays=(0, 1.5, 3.0)):
+    """GET JSON，网络抖动自动重试。
+
+    代理隧道（Shadowrocket / MacPacket 之类）偶发 503、连接重置很常见，
+    一次抖动不该让面板闪红——这类错误重试，业务错误（401/403/404）直接抛。
+    """
+    last = None
+    for i in range(min(attempts, len(delays))):
+        if delays[i]:
+            time.sleep(delays[i])
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 500, 502, 503, 504):
+                last = e
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+            last = e
+            continue
+    raise last
+
+
 def _or_get(path, key):
-    req = urllib.request.Request(
-        OPENROUTER_BASE + path,
-        headers={"Authorization": "Bearer " + key, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.loads(r.read().decode("utf-8"))
+    return _get_json_retry(OPENROUTER_BASE + path,
+                           {"Authorization": "Bearer " + key,
+                            "Accept": "application/json"})
 
 
 def query_openrouter(key):
@@ -1726,11 +1749,9 @@ def _nous_token():
 
 
 def _nous_get(path, tok):
-    req = urllib.request.Request(
-        NOUS_PORTAL_BASE + path,
-        headers={"Authorization": "Bearer " + tok, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.loads(r.read().decode("utf-8"))
+    return _get_json_retry(NOUS_PORTAL_BASE + path,
+                           {"Authorization": "Bearer " + tok,
+                            "Accept": "application/json"})
 
 
 def query_nous_balance():
